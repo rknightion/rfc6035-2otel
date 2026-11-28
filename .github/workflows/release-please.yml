@@ -11,6 +11,7 @@ jobs:
   release-please:
     name: prepare or publish release
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write # updates release branches, tags and GitHub releases
       pull-requests: write # opens and maintains the release pull request
