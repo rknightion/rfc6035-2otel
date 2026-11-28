@@ -18,6 +18,7 @@ jobs:
   lint-template:
     name: lint and render chart
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,6 +50,7 @@ jobs:
   helm-success:
     name: Helm gate
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     if: always()
     needs: [lint-template, helm-schema-validate]
     steps:

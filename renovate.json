@@ -17,7 +17,8 @@
       "matchManagers": ["gomod"],
       "matchPackageNames": ["go.opentelemetry.io/otel{,/**}"],
       "groupName": "OpenTelemetry",
-      "automerge": false
+      "automerge": false,
+      "rebaseWhen": "conflicted"
     }
   ]
 }
