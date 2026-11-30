@@ -47,7 +47,7 @@ jobs:
       id-token: write # obtains keyless signing credentials
       attestations: write # publishes provenance attestations
       security-events: write # uploads container scan results
-    uses: rknightion/.github/.github/workflows/container-publish.yml@da4970f9cf9243b9822be360117e4e6a543ec77f # v1.38.0
+    uses: rknightion/.github/.github/workflows/container-publish.yml@a99a10b2c76afbf63d27c6b8484f2b91ab0025b1 # v1.39.0
     with:
       trivy-ignore-unfixed: true
       release-tag: ${{ inputs.release_tag }}
