@@ -28,6 +28,7 @@ default:
 # Install repo-local tooling (idempotent; network access required).
 setup: _install-golangci-lint _install-helm-docs
     go mod download
+    uv sync --locked
 
 # Warm the locked Go build, race-test and vulnerability tool caches for Cursor Cloud.
 [script('bash')]
@@ -51,23 +52,35 @@ _install-helm-docs:
     mkdir -p {{ helm_docs_dir }}
     test -x {{ helm_docs_dir }}/helm-docs || GOBIN={{ helm_docs_dir }} go install github.com/norwoodj/helm-docs/cmd/helm-docs@{{ helm_docs_version }}
 
-# Format Go sources in place.
+# Format Go and Python sources in place.
 [group('dev')]
 fmt:
     gofmt -w $(find . -name '*.go' -not -path './vendor/*')
+    uv run --locked ruff format
 
-# Verify Go and justfile formatting without mutating files.
+# Verify Go, Python and justfile formatting without mutating sources.
 [group('check')]
 [no-exit-message]
 fmt-check:
     files="$(gofmt -l $(find . -name '*.go' -not -path './vendor/*'))"; test -z "$files" || { echo "Go files require formatting:"; echo "$files"; exit 1; }
     just --fmt --check </dev/null
+    uv run --locked ruff format --check
 
-# Run static analysis with the same pinned golangci-lint release as CI.
+# Run Go and Python lint checks.
 [group('check')]
 [no-exit-message]
-lint: _install-golangci-lint
+lint: _install-golangci-lint lint-python
     {{ golangci_lint_dir }}/golangci-lint run ./...
+
+[private]
+lint-python:
+    uv run --locked ruff check
+
+# Type-check the Python helpers and their tests.
+[group('check')]
+[no-exit-message]
+typecheck:
+    uv run --locked ty check
 
 # Run go vet.
 [group('check')]
@@ -75,10 +88,10 @@ lint: _install-golangci-lint
 vet:
     go vet ./...
 
-# Run the Go test suite with the race detector; filter="Name" narrows via -run.
+# Run the Go race tests and Python unit tests; filter="Name" narrows the Go run.
 [group('check')]
 [no-exit-message]
-test filter="":
+test filter="": test-python
     if [ -n "{{ filter }}" ]; then go test -race -run '{{ filter }}' ./...; else go test -race ./...; fi
 
 # Verify go.mod and go.sum need no changes.
@@ -95,17 +108,22 @@ tidy:
 # Regenerate Grafana dashboard and alert-rule resources from the signal catalog.
 [group('gen')]
 gen:
-    cd grafana && python3 build_dashboard.py
-    cd grafana && python3 build_rules.py
+    cd grafana && uv run --locked python build_dashboard.py
+    cd grafana && uv run --locked python build_rules.py
 
 # Verify generated Grafana resources and run the generator and deploy-script unit tests.
 [group('check')]
 [no-exit-message]
-gen-check:
-    cd grafana && python3 build_dashboard.py --check
-    cd grafana && python3 build_rules.py --check
-    cd grafana && python3 -m unittest discover -s tests -t . -q
-    python3 -m unittest discover -s scripts/tests -v
+gen-check: gen-drift-check test-python
+
+[private]
+gen-drift-check:
+    cd grafana && { uv run --locked python build_dashboard.py --check && uv run --locked python build_rules.py --check; } || { status=$?; echo 'If generated files drifted, edit the signal catalog or builders and run just gen.' >&2; exit "$status"; }
+
+[private]
+test-python:
+    cd grafana && uv run --locked python -m unittest discover -s tests -t . -q
+    uv run --locked python -m unittest discover -s scripts/tests -v
 
 # Compile the binary into bin/.
 [group('build')]
@@ -126,7 +144,7 @@ fuzz:
 
 # Run the complete local gate.
 [group('check')]
-check: fmt-check lint vet test tidy-check gen-check build vuln fuzz
+check: fmt-check lint typecheck vet test tidy-check gen-check build vuln fuzz
 
 # Build a snapshot release; requires cross-compilation.
 [group('build')]

@@ -39,13 +39,17 @@ class GeneratedArtefactTests(unittest.TestCase):
 
     def test_variables_and_query_datasources_use_declared_defaults(self):
         dashboard = build_dashboard.render()
-        variables = {variable["spec"]["name"]: variable for variable in dashboard["spec"]["variables"]}
+        variables = {
+            variable["spec"]["name"]: variable for variable in dashboard["spec"]["variables"]
+        }
         self.assertEqual(
             set(variables),
             {"ds_prometheus", "ds_loki", "site", "sender", "has_one_way_delay"},
         )
         self.assertEqual(variables["ds_prometheus"]["spec"]["pluginId"], "prometheus")
-        self.assertEqual(variables["ds_prometheus"]["spec"]["current"]["value"], "grafanacloud-prom")
+        self.assertEqual(
+            variables["ds_prometheus"]["spec"]["current"]["value"], "grafanacloud-prom"
+        )
         self.assertEqual(variables["ds_loki"]["spec"]["pluginId"], "loki")
         self.assertEqual(variables["ds_loki"]["spec"]["current"]["value"], "grafanacloud-logs")
         for name in ("site", "sender"):
@@ -61,7 +65,7 @@ class GeneratedArtefactTests(unittest.TestCase):
         self.assertTrue(delayed["skipUrlSync"])
         self.assertEqual(
             delayed["query"]["spec"]["query"],
-            "label_values(rfc6035_call_one_way_delay_seconds_count{service_instance_id=~\"$site\",rfc6035_sender_name=~\"$sender\"}, __name__)",
+            'label_values(rfc6035_call_one_way_delay_seconds_count{service_instance_id=~"$site",rfc6035_sender_name=~"$sender"}, __name__)',
         )
 
     def test_panel_registry_is_stable_and_quality_queries_keep_link_dimensions(self):
@@ -70,7 +74,9 @@ class GeneratedArtefactTests(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(PANEL_REGISTRY["packet-loss-p95"][1:], ("p95 packet loss", "Operations"))
         self.assertEqual(PANEL_REGISTRY["export-failures"][1:], ("export failures", "Operations"))
-        self.assertEqual(PANEL_REGISTRY["unknown-sender-reports"][1:], ("unknown-sender reports", "Operations"))
+        self.assertEqual(
+            PANEL_REGISTRY["unknown-sender-reports"][1:], ("unknown-sender reports", "Operations")
+        )
         rendered = json.dumps(dashboard)
         self.assertIn("service_instance_id", rendered)
         self.assertIn("rfc6035_sender_name", rendered)
@@ -126,7 +132,9 @@ class GeneratedArtefactTests(unittest.TestCase):
                 self.assertIn("[24h]", expression)
                 self.assertNotIn("[$__range]", expression)
                 self.assertRegex(expression, r"_count\{.*\}\[24h\]\)\) > 0")
-        report_volume = elements["panel-206"]["spec"]["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]["expr"]
+        report_volume = elements["panel-206"]["spec"]["data"]["spec"]["queries"][0]["spec"][
+            "query"
+        ]["spec"]["expr"]
         self.assertIn("[24h]", report_volume)
         self.assertNotIn("[$__range]", report_volume)
 
@@ -158,20 +166,32 @@ class GeneratedArtefactTests(unittest.TestCase):
 
     def test_one_way_delay_row_and_exact_loki_summaries_follow_contract(self):
         dashboard = build_dashboard.render()
-        diagnostics = dashboard["spec"]["layout"]["spec"]["tabs"][3]["spec"]["layout"]["spec"]["rows"]
+        diagnostics = dashboard["spec"]["layout"]["spec"]["tabs"][3]["spec"]["layout"]["spec"][
+            "rows"
+        ]
         delay = next(row for row in diagnostics if row["spec"]["title"] == "One-way delay")
         item = delay["spec"]["conditionalRendering"]["spec"]["items"][0]
         self.assertEqual(delay["kind"], "RowsLayoutRow")
         self.assertEqual(delay["spec"]["conditionalRendering"]["spec"]["visibility"], "show")
-        self.assertEqual(item, {"kind": "ConditionalRenderingVariable", "spec": {"variable": "has_one_way_delay", "operator": "matches", "value": ".+"}})
+        self.assertEqual(
+            item,
+            {
+                "kind": "ConditionalRenderingVariable",
+                "spec": {"variable": "has_one_way_delay", "operator": "matches", "value": ".+"},
+            },
+        )
         rendered = json.dumps(dashboard)
-        self.assertIn('event_name=`rfc6035.report.received`', rendered)
-        raw_query = dashboard["spec"]["elements"]["panel-301"]["spec"]["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]["expr"]
+        self.assertIn("event_name=`rfc6035.report.received`", rendered)
+        raw_query = dashboard["spec"]["elements"]["panel-301"]["spec"]["data"]["spec"]["queries"][
+            0
+        ]["spec"]["query"]["spec"]["expr"]
         self.assertIn('event_name="rfc6035.report.received"', raw_query)
 
     def test_docs_and_catalog_match_bidirectionally(self):
         signals = (build_dashboard.ROOT / "docs" / "signals.md").read_text(encoding="utf-8")
-        generated = signals.split(build_dashboard.SIGNALS_START, 1)[1].split(build_dashboard.SIGNALS_END, 1)[0]
+        generated = signals.split(build_dashboard.SIGNALS_START, 1)[1].split(
+            build_dashboard.SIGNALS_END, 1
+        )[0]
         documented = set(re.findall(r"^\| `([^`]+)` \| `([^`]+)` \|", generated, re.MULTILINE))
         catalogued = {
             (metric["name"], metric["prometheus"])
@@ -192,7 +212,11 @@ class GeneratedArtefactTests(unittest.TestCase):
         expected_panels = {
             "rfc6035-2otel-high-packet-loss.json": ("packet-loss-p95", 105, "quality"),
             "rfc6035-2otel-export-failures.json": ("export-failures", 107, "export"),
-            "rfc6035-2otel-unknown-sender-reports.json": ("unknown-sender-reports", 106, "identity"),
+            "rfc6035-2otel-unknown-sender-reports.json": (
+                "unknown-sender-reports",
+                106,
+                "identity",
+            ),
         }
         for filename, (panel_key, panel_id, category) in expected_panels.items():
             resource = json.loads(rendered[filename])
@@ -225,7 +249,9 @@ class GeneratedArtefactTests(unittest.TestCase):
                     "source": "rfc6035-2otel",
                 },
             )
-            self.assertEqual(spec["panelRef"], {"dashboardUID": "rfc6035-2otel", "panelID": panel_id})
+            self.assertEqual(
+                spec["panelRef"], {"dashboardUID": "rfc6035-2otel", "panelID": panel_id}
+            )
             self.assertEqual(
                 spec["annotations"]["__dashboardUid__"],
                 spec["panelRef"]["dashboardUID"],
@@ -247,21 +273,35 @@ class GeneratedArtefactTests(unittest.TestCase):
             name: json.loads(resource)["spec"]["expressions"]["A"]["model"]["expr"]
             for name, resource in build_rules.render().items()
         }
-        self.assertIn("sum by (service_instance_id, rfc6035_sender_name)", expressions["rfc6035-2otel-high-packet-loss.json"])
+        self.assertIn(
+            "sum by (service_instance_id, rfc6035_sender_name)",
+            expressions["rfc6035-2otel-high-packet-loss.json"],
+        )
         self.assertRegex(
             expressions["rfc6035-2otel-high-packet-loss.json"],
             r"sum by \(service_instance_id, rfc6035_sender_name\) \(increase\(rfc6035_2otel_reports_total\[15m\]\)\) > 0",
         )
-        self.assertIn("sum by (service_instance_id, rfc6035_2otel_signal)", expressions["rfc6035-2otel-export-failures.json"])
+        self.assertIn(
+            "sum by (service_instance_id, rfc6035_2otel_signal)",
+            expressions["rfc6035-2otel-export-failures.json"],
+        )
         self.assertIn("[15m]", expressions["rfc6035-2otel-export-failures.json"])
-        self.assertIn('rfc6035_sender_name="unknown"', expressions["rfc6035-2otel-unknown-sender-reports.json"])
-        self.assertIn("sum by (service_instance_id, rfc6035_sender_name)", expressions["rfc6035-2otel-unknown-sender-reports.json"])
+        self.assertIn(
+            'rfc6035_sender_name="unknown"',
+            expressions["rfc6035-2otel-unknown-sender-reports.json"],
+        )
+        self.assertIn(
+            "sum by (service_instance_id, rfc6035_sender_name)",
+            expressions["rfc6035-2otel-unknown-sender-reports.json"],
+        )
         self.assertIn("[1h]", expressions["rfc6035-2otel-unknown-sender-reports.json"])
 
     def test_alert_generation_rejects_invalid_panel_registry_bindings(self):
-        with patch.object(build_rules, "PANEL_REGISTRY", {}):
-            with self.assertRaisesRegex(ValueError, "missing panel key"):
-                build_rules.render()
+        with (
+            patch.object(build_rules, "PANEL_REGISTRY", {}),
+            self.assertRaisesRegex(ValueError, "missing panel key"),
+        ):
+            build_rules.render()
         duplicate = list(build_rules.ALERTS)
         duplicate.append({**duplicate[0], "filename": "duplicate.json"})
         with self.assertRaisesRegex(ValueError, "duplicate panel key"):
@@ -269,14 +309,18 @@ class GeneratedArtefactTests(unittest.TestCase):
         panel_id, title, tab = PANEL_REGISTRY["packet-loss-p95"]
         altered_registry = dict(build_rules.PANEL_REGISTRY)
         altered_registry["packet-loss-p95"] = (panel_id, title + " changed", tab)
-        with patch.object(build_rules, "PANEL_REGISTRY", altered_registry):
-            with self.assertRaisesRegex(ValueError, "title"):
-                build_rules.render()
+        with (
+            patch.object(build_rules, "PANEL_REGISTRY", altered_registry),
+            self.assertRaisesRegex(ValueError, "title"),
+        ):
+            build_rules.render()
         altered_registry = dict(build_rules.PANEL_REGISTRY)
         altered_registry["packet-loss-p95"] = (panel_id, title, "Collector")
-        with patch.object(build_rules, "PANEL_REGISTRY", altered_registry):
-            with self.assertRaisesRegex(ValueError, "tab"):
-                build_rules.render()
+        with (
+            patch.object(build_rules, "PANEL_REGISTRY", altered_registry),
+            self.assertRaisesRegex(ValueError, "tab"),
+        ):
+            build_rules.render()
 
 
 if __name__ == "__main__":

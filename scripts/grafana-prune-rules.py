@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Prune stale Grafana alert and recording rules from one resolved folder."""
 
 from __future__ import annotations
@@ -7,9 +6,9 @@ import argparse
 import json
 import subprocess
 import sys
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
-
+from typing import Any
 
 COLLECTIONS = (
     ("alertrules.v0alpha1.rules.alerting.grafana.app", "AlertRule"),
@@ -106,19 +105,17 @@ def main() -> int:
     try:
         expected = expected_rule_resources(args.expected_names)
         selectors = [collection for collection, _ in COLLECTIONS]
-        resources = resource_items(
-            gcx_json(args, "resources", "get", *selectors, "--limit", "0")
-        )
+        resources = resource_items(gcx_json(args, "resources", "get", *selectors, "--limit", "0"))
         stale = stale_resource_names(resources, expected, args.folder_uid)
         for kind, name in stale:
-            collection = next(collection for collection, candidate in COLLECTIONS if candidate == kind)
+            collection = next(
+                collection for collection, candidate in COLLECTIONS if candidate == kind
+            )
             target = f"{collection}/{name}"
             if args.dry_run:
                 print(f"would delete {kind}/{name}")
             else:
-                subprocess.run(
-                    gcx_command(args, "resources", "delete", target), check=True
-                )
+                subprocess.run(gcx_command(args, "resources", "delete", target), check=True)
                 print(f"deleted {kind}/{name}")
     except (OSError, subprocess.CalledProcessError, json.JSONDecodeError, ValueError) as error:
         print(f"grafana rule pruning failed: {error}", file=sys.stderr)
