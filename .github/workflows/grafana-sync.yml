@@ -28,6 +28,7 @@ env:
   GCX_SHA256: 'c88c65958d19d83dc3a192a2a5037e08307a9c776019f24249b89f369c9c4d41'
   GRAFANA_CONTEXT: m7kni
   RULES_FOLDER_TITLE: rfc6035-2otel
+  UV_NO_DEV: '1' # The publication helpers use only the standard library.
 
 jobs:
   dashboards:
@@ -45,6 +46,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - uses: rknightion/.github/.github/actions/setup-uv@47daba3c58a92980a69a843ce966a3d3e6192ab5 # v1.42.2
+      - run: uv sync --locked
 
       - name: Mint a scoped GitSync token
         id: bao
@@ -141,7 +145,7 @@ jobs:
           set -euo pipefail
           gcx resources get repositories folders \
             --context "$GRAFANA_CONTEXT" --limit 0 -o json > gitsync-resources.json
-          python3 - <<'PY'
+          uv run --locked python - <<'PY'
           import json
           import os
           from pathlib import Path
@@ -186,7 +190,7 @@ jobs:
           PUSHED_BLOB: ${{ steps.push.outputs.blob }}
           PUSHED_REF: ${{ steps.push.outputs.ref }}
         run: |
-          python3 scripts/verify-gitsync.py \
+          uv run --locked python scripts/verify-gitsync.py \
             --manager-id "$GITSYNC_MANAGER_ID" \
             --source-path networking/rfc6035-2otel.json \
             --blob-sha "$PUSHED_BLOB" \
@@ -210,6 +214,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - uses: rknightion/.github/.github/actions/setup-uv@47daba3c58a92980a69a843ce966a3d3e6192ab5 # v1.42.2
+      - run: uv sync --locked
 
       - name: Install gcx
         run: |
@@ -249,7 +256,7 @@ jobs:
           set -euo pipefail
           mapfile -t folder_uids < <(
             gcx resources get folders --context "$GRAFANA_CONTEXT" --limit 0 -o json \
-              | python3 -c '
+              | uv run --locked python -c '
           import json
           import os
           import sys
@@ -270,7 +277,7 @@ jobs:
           set -euo pipefail
           deployment_dir="$(mktemp -d "${RUNNER_TEMP}/rfc6035-rules.XXXXXX")"
           cp alerts/grafana-managed/*.json "$deployment_dir/"
-          python3 - "$deployment_dir" "$RULES_FOLDER_UID" <<'PY'
+          uv run --locked python - "$deployment_dir" "$RULES_FOLDER_UID" <<'PY'
           import json
           import sys
           from pathlib import Path
@@ -291,7 +298,7 @@ jobs:
           set -euo pipefail
           expected_file="$(mktemp "${RUNNER_TEMP}/rfc6035-expected-rules.XXXXXX")"
           echo "RULES_EXPECTED_FILE=${expected_file}" >> "$GITHUB_ENV"
-          python3 - "$RULES_DEPLOY_DIR" > "$expected_file" <<'PY'
+          uv run --locked python - "$RULES_DEPLOY_DIR" > "$expected_file" <<'PY'
           import json
           import sys
           from pathlib import Path
@@ -309,7 +316,7 @@ jobs:
       - name: Dry-run prune and validate rule manifests
         run: |
           set -euo pipefail
-          python3 scripts/grafana-prune-rules.py \
+          uv run --locked python scripts/grafana-prune-rules.py \
             --expected-names "$RULES_EXPECTED_FILE" \
             --folder-uid "$RULES_FOLDER_UID" \
             --context "$GRAFANA_CONTEXT" \
@@ -318,7 +325,7 @@ jobs:
 
       - name: Prune rules the repository no longer defines
         run: |
-          python3 scripts/grafana-prune-rules.py \
+          uv run --locked python scripts/grafana-prune-rules.py \
             --expected-names "$RULES_EXPECTED_FILE" \
             --folder-uid "$RULES_FOLDER_UID" \
             --context "$GRAFANA_CONTEXT"
@@ -331,7 +338,7 @@ jobs:
 
       - name: Verify Grafana rules semantically
         run: |
-          python3 scripts/grafana-verify-rules.py \
+          uv run --locked python scripts/grafana-verify-rules.py \
             --expected-dir "$RULES_DEPLOY_DIR" \
             --folder-uid "$RULES_FOLDER_UID" \
             --context "$GRAFANA_CONTEXT"
