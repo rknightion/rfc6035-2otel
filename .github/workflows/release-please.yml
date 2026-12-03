@@ -30,7 +30,7 @@ jobs:
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - id: bao
-        uses: rknightion/.github/.github/actions/broker-token@bd1afed34c6e9f33f4d91b4ec90ba1ebbe6bc5b0 # v1.42.0
+        uses: rknightion/.github/.github/actions/broker-token@7ce34ce87be8025f55507231f7835e4f4ca2e5ee # v1.42.1
         with:
           permission-set: release-please-rfc6035-2otel
           role: release-please-rfc6035-2otel
