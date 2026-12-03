@@ -96,6 +96,10 @@ that work; nothing here depends on it.
 
 Run `just` with stdin from `/dev/null`. No recipe is marked `[confirm]`.
 
+Checkout Python helpers use the locked Python 3.15 environment. The vended privacy sweep and its
+invocation guidance are exceptions: their interpreter and launch commands are owned by
+`rknightion/.github` and change through its shared distribution.
+
 `dashboards/` and `alerts/` are generated from the builders under `grafana/` and are never
 hand-edited, and so is the region between `<!-- BEGIN/END GENERATED SIGNAL CATALOG -->` in
 `docs/signals.md`. `spec/signal-catalog.json` is the hand-maintained **input** those builders read:
