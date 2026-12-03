@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Generate Grafana-managed alert resources from the signal catalog."""
 
 from __future__ import annotations
@@ -69,8 +68,10 @@ def _validated_alerts(alerts: tuple[dict, ...] | list[dict]) -> tuple[dict, ...]
 
 def _contains_element_reference(value: object, name: str) -> bool:
     if isinstance(value, dict):
-        return value.get("kind") == "ElementReference" and value.get("name") == name or any(
-            _contains_element_reference(child, name) for child in value.values()
+        return (
+            value.get("kind") == "ElementReference"
+            and value.get("name") == name
+            or any(_contains_element_reference(child, name) for child in value.values())
         )
     if isinstance(value, list):
         return any(_contains_element_reference(child, name) for child in value)
@@ -97,7 +98,11 @@ def _validate_panel_bindings(alerts: tuple[dict, ...]) -> None:
         if element["spec"]["title"] != title:
             raise ValueError(f"panel title mismatch for {key}")
         matched_tab = next(
-            (candidate["spec"]["title"] for candidate in tabs if _contains_element_reference(candidate, element_name)),
+            (
+                candidate["spec"]["title"]
+                for candidate in tabs
+                if _contains_element_reference(candidate, element_name)
+            ),
             None,
         )
         if matched_tab != tab:
@@ -164,7 +169,7 @@ def _query_for(alert: dict, names: dict[str, str]) -> str:
         return f"sum by (service_instance_id, rfc6035_2otel_signal) (increase({failures}[15m]))"
     if alert["panel_key"] == "unknown-sender-reports":
         return (
-            f'sum by (service_instance_id, rfc6035_sender_name) '
+            f"sum by (service_instance_id, rfc6035_sender_name) "
             f'(increase({reports}{{rfc6035_sender_name="unknown"}}[1h]))'
         )
     raise ValueError(f"no query for panel key: {alert['panel_key']}")
@@ -214,7 +219,9 @@ def render() -> dict[str, str]:
     alerts = _validated_alerts(ALERTS)
     _validate_panel_bindings(alerts)
     names = _metric_names()
-    return {alert["filename"]: dump_json(_resource(alert, _query_for(alert, names))) for alert in alerts}
+    return {
+        alert["filename"]: dump_json(_resource(alert, _query_for(alert, names))) for alert in alerts
+    }
 
 
 def main() -> None:

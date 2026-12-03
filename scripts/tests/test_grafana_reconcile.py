@@ -7,7 +7,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 SCRIPTS = Path(__file__).resolve().parents[1]
 
 
@@ -39,9 +38,7 @@ class GrafanaPruneProjectionTests(unittest.TestCase):
             "annotated",
         )
         self.assertEqual(
-            prune.folder_uid(
-                {"metadata": {"labels": {"grafana.app/folder": "labelled"}}}
-            ),
+            prune.folder_uid({"metadata": {"labels": {"grafana.app/folder": "labelled"}}}),
             "labelled",
         )
 
@@ -49,9 +46,7 @@ class GrafanaPruneProjectionTests(unittest.TestCase):
         prune = load_script("grafana-prune-rules.py")
 
         with self.assertRaisesRegex(ValueError, "expected rule names must not be empty"):
-            prune.stale_resource_names(
-                [{"metadata": {"name": "rfc-rule"}}], set(), "rfc-folder"
-            )
+            prune.stale_resource_names([{"metadata": {"name": "rfc-rule"}}], set(), "rfc-folder")
 
     def test_expected_rule_resources_parses_kind_qualified_keep_lines(self) -> None:
         prune = load_script("grafana-prune-rules.py")
@@ -149,7 +144,10 @@ class GrafanaRuleProjectionTests(unittest.TestCase):
             "kind": "AlertRule",
             "metadata": {
                 "name": "rfc-rule",
-                "annotations": {"grafana.app/folder": "rfc-folder", "runbook_url": "https://runbook"},
+                "annotations": {
+                    "grafana.app/folder": "rfc-folder",
+                    "runbook_url": "https://runbook",
+                },
                 "labels": {"grafana.app/folder": "rfc-folder", "severity": "warning"},
                 "uid": "server-uid",
             },
