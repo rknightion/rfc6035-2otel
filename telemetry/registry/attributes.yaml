@@ -1,0 +1,150 @@
+groups:
+  - id: registry.rfc6035
+    type: attribute_group
+    brief: Domain attributes rfc6035-2otel records on voice-quality metrics and logs.
+    attributes:
+      - id: rfc6035.report.dialect
+        type:
+          members:
+            - id: standard
+              value: "standard"
+              brief: "Standard RFC 6035 report dialect."
+              stability: development
+            - id: prestandard
+              value: "prestandard"
+              brief: "Measured Poly pre-standard report dialect."
+              stability: development
+            - id: unknown
+              value: "unknown"
+              brief: "Unrecognised or empty report dialect."
+              stability: development
+        stability: development
+        brief: "Voice-quality report wire dialect identified by the parser."
+      - id: rfc6035.report.type
+        type:
+          members:
+            - id: vq_session_report
+              value: "VQSessionReport"
+              brief: "End-of-call session report."
+              stability: development
+            - id: vq_interval_report
+              value: "VQIntervalReport"
+              brief: "Periodic mid-call interval report."
+              stability: development
+            - id: vq_alert_report
+              value: "VQAlertReport"
+              brief: "Threshold alert report."
+              stability: development
+            - id: unknown
+              value: "unknown"
+              brief: "Unrecognised or omitted report type."
+              stability: development
+        stability: development
+        brief: "RFC 6035 voice-quality report type."
+      - id: rfc6035.report.side
+        type:
+          members:
+            - id: local
+              value: "local"
+              brief: "Measurement reported for the local endpoint."
+              stability: development
+            - id: remote
+              value: "remote"
+              brief: "Measurement reported for the remote endpoint."
+              stability: development
+        stability: development
+        brief: "Endpoint perspective of a voice-quality measurement."
+      - id: rfc6035.sender.name
+        type: string
+        stability: development
+        brief: "Configured sender name from senders[].name, or unknown when unmatched."
+        examples: ["deskie", "unknown"]
+      - id: rfc6035.jitter.kind
+        type:
+          members:
+            - id: interarrival
+              value: "interarrival"
+              brief: "Interarrival jitter (IAJ)."
+              stability: development
+            - id: mean_absolute
+              value: "mean_absolute"
+              brief: "Mean absolute jitter (MAJ)."
+              stability: development
+        stability: development
+        brief: "Jitter measurement kind."
+      - id: rfc6035.report.call_id
+        type: string
+        stability: development
+        brief: "Call-ID carried inside the RFC 6035 report body (log-only; never attached to metrics)."
+        examples: ["call-123"]
+      - id: rfc6035.response.status_code
+        type:
+          members:
+            - id: status_200
+              value: "200"
+              brief: "SIP 200 OK."
+              stability: development
+            - id: status_405
+              value: "405"
+              brief: "SIP 405 Method Not Allowed."
+              stability: development
+            - id: status_415
+              value: "415"
+              brief: "SIP 415 Unsupported Media Type."
+              stability: development
+            - id: status_489
+              value: "489"
+              brief: "SIP 489 Bad Event."
+              stability: development
+        stability: development
+        brief: "SIP response status code sent for an incoming datagram."
+      - id: rfc6035.field
+        type: template[string]
+        stability: development
+        brief: "Normalised parsed report field emitted on logs (rfc6035.field.<normalized>, and .original_key when normalised; credential-like keys excluded)."
+        examples: ["127"]
+
+  - id: registry.rfc6035.collector
+    type: attribute_group
+    brief: Collector self-observability attributes emitted by rfc6035-2otel.
+    attributes:
+      - id: rfc6035_2otel.build.date
+        type: string
+        stability: development
+        brief: "Build timestamp of the running collector binary."
+        examples: ["2026-08-12T00:00:00Z"]
+      - id: rfc6035_2otel.build.go_version
+        type: string
+        stability: development
+        brief: "Go toolchain version used to compile the collector."
+        examples: ["go1.27.4"]
+      - id: rfc6035_2otel.datagram.outcome
+        type:
+          members:
+            - id: accepted
+              value: "accepted"
+              brief: "Valid SIP PUBLISH accepted for report processing."
+              stability: development
+            - id: rejected
+              value: "rejected"
+              brief: "SIP request rejected with a non-200 status response."
+              stability: development
+            - id: malformed
+              value: "malformed"
+              brief: "Truncated or syntactically invalid UDP datagram."
+              stability: development
+        stability: development
+        brief: "Validation outcome of an incoming UDP datagram."
+      - id: rfc6035_2otel.signal
+        type:
+          members:
+            - id: metrics
+              value: "metrics"
+              brief: "OTLP metric export pipeline."
+              stability: development
+            - id: logs
+              value: "logs"
+              brief: "OTLP log export pipeline."
+              stability: development
+        stability: development
+        brief: "OTLP signal pipeline whose export failed."

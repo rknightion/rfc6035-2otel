@@ -1,0 +1,245 @@
+groups:
+  - id: metric.rfc6035.call.mos_lq
+    type: metric
+    metric_name: rfc6035.call.mos_lq
+    stability: development
+    brief: "Listening-quality Mean Opinion Score (MOS-LQ) per completed call report."
+    instrument: histogram
+    unit: "1"
+    attributes:
+      - ref: rfc6035.report.dialect
+        requirement_level: required
+      - ref: rfc6035.report.type
+        requirement_level: required
+      - ref: rfc6035.report.side
+        requirement_level: required
+      - ref: rfc6035.sender.name
+        requirement_level: required
+  - id: metric.rfc6035.call.mos_cq
+    type: metric
+    metric_name: rfc6035.call.mos_cq
+    stability: development
+    brief: "Conversational-quality Mean Opinion Score (MOS-CQ) per completed call report."
+    instrument: histogram
+    unit: "1"
+    attributes:
+      - ref: rfc6035.report.dialect
+        requirement_level: required
+      - ref: rfc6035.report.type
+        requirement_level: required
+      - ref: rfc6035.report.side
+        requirement_level: required
+      - ref: rfc6035.sender.name
+        requirement_level: required
+  - id: metric.rfc6035.call.r_factor_lq
+    type: metric
+    metric_name: rfc6035.call.r_factor_lq
+    stability: development
+    brief: "Listening-quality R-factor (RLQ) per completed call report."
+    instrument: histogram
+    unit: "1"
+    attributes:
+      - ref: rfc6035.report.dialect
+        requirement_level: required
+      - ref: rfc6035.report.type
+        requirement_level: required
+      - ref: rfc6035.report.side
+        requirement_level: required
+      - ref: rfc6035.sender.name
+        requirement_level: required
+  - id: metric.rfc6035.call.r_factor_cq
+    type: metric
+    metric_name: rfc6035.call.r_factor_cq
+    stability: development
+    brief: "Conversational-quality R-factor (RCQ) per completed call report."
+    instrument: histogram
+    unit: "1"
+    attributes:
+      - ref: rfc6035.report.dialect
+        requirement_level: required
+      - ref: rfc6035.report.type
+        requirement_level: required
+      - ref: rfc6035.report.side
+        requirement_level: required
+      - ref: rfc6035.sender.name
+        requirement_level: required
+  - id: metric.rfc6035.call.packet_loss
+    type: metric
+    metric_name: rfc6035.call.packet_loss
+    stability: development
+    brief: "Network packet loss rate (NLR, exported as unit fraction) per completed call report."
+    instrument: histogram
+    unit: "1"
+    attributes:
+      - ref: rfc6035.report.dialect
+        requirement_level: required
+      - ref: rfc6035.report.type
+        requirement_level: required
+      - ref: rfc6035.report.side
+        requirement_level: required
+      - ref: rfc6035.sender.name
+        requirement_level: required
+  - id: metric.rfc6035.call.discard_rate
+    type: metric
+    metric_name: rfc6035.call.discard_rate
+    stability: development
+    brief: "Jitter-buffer discard rate (JDR, exported as unit fraction) per completed call report."
+    instrument: histogram
+    unit: "1"
+    attributes:
+      - ref: rfc6035.report.dialect
+        requirement_level: required
+      - ref: rfc6035.report.type
+        requirement_level: required
+      - ref: rfc6035.report.side
+        requirement_level: required
+      - ref: rfc6035.sender.name
+        requirement_level: required
+  - id: metric.rfc6035.call.round_trip_delay
+    type: metric
+    metric_name: rfc6035.call.round_trip_delay
+    stability: development
+    brief: "Round-trip delay (RTD) per completed call report."
+    instrument: histogram
+    unit: "s"
+    attributes:
+      - ref: rfc6035.report.dialect
+        requirement_level: required
+      - ref: rfc6035.report.type
+        requirement_level: required
+      - ref: rfc6035.report.side
+        requirement_level: required
+      - ref: rfc6035.sender.name
+        requirement_level: required
+  - id: metric.rfc6035.call.one_way_delay
+    type: metric
+    metric_name: rfc6035.call.one_way_delay
+    stability: development
+    brief: "Symmetrical one-way delay (SOWD) per completed call report."
+    instrument: histogram
+    unit: "s"
+    attributes:
+      - ref: rfc6035.report.dialect
+        requirement_level: required
+      - ref: rfc6035.report.type
+        requirement_level: required
+      - ref: rfc6035.report.side
+        requirement_level: required
+      - ref: rfc6035.sender.name
+        requirement_level: required
+  - id: metric.rfc6035.call.jitter
+    type: metric
+    metric_name: rfc6035.call.jitter
+    stability: development
+    brief: "Interarrival or mean absolute jitter (IAJ or MAJ) per completed call report."
+    instrument: histogram
+    unit: "s"
+    attributes:
+      - ref: rfc6035.report.dialect
+        requirement_level: required
+      - ref: rfc6035.report.type
+        requirement_level: required
+      - ref: rfc6035.report.side
+        requirement_level: required
+      - ref: rfc6035.sender.name
+        requirement_level: required
+      - ref: rfc6035.jitter.kind
+        requirement_level: required
+  - id: metric.rfc6035_2otel.build_info
+    type: metric
+    metric_name: rfc6035_2otel.build_info
+    stability: development
+    brief: "Constant build metadata gauge for the running collector."
+    note: "The OTel SDK leaves the instrument unit unset so Prometheus translation preserves rfc6035_2otel_build_info without a _ratio suffix."
+    instrument: gauge
+    unit: "1"
+    attributes:
+      - ref: service.version
+        requirement_level: required
+      - ref: vcs.ref.head.revision
+        requirement_level: required
+      - ref: rfc6035_2otel.build.date
+        requirement_level: required
+      - ref: rfc6035_2otel.build.go_version
+        requirement_level: required
+  - id: metric.rfc6035_2otel.datagrams
+    type: metric
+    metric_name: rfc6035_2otel.datagrams
+    stability: development
+    brief: "Incoming UDP datagrams by validation outcome."
+    instrument: counter
+    unit: "{datagram}"
+    attributes:
+      - ref: rfc6035_2otel.datagram.outcome
+        requirement_level: required
+  - id: metric.rfc6035_2otel.reports
+    type: metric
+    metric_name: rfc6035_2otel.reports
+    stability: development
+    brief: "Parsed voice-quality reports exported by dialect, type and sender."
+    instrument: counter
+    unit: "{report}"
+    attributes:
+      - ref: rfc6035.report.dialect
+        requirement_level: required
+      - ref: rfc6035.report.type
+        requirement_level: required
+      - ref: rfc6035.sender.name
+        requirement_level: required
+  - id: metric.rfc6035_2otel.parse_errors
+    type: metric
+    metric_name: rfc6035_2otel.parse_errors
+    stability: development
+    brief: "Report parse errors by bounded error type."
+    instrument: counter
+    unit: "{error}"
+    attributes:
+      - ref: error.type
+        requirement_level: required
+  - id: metric.rfc6035_2otel.duplicates
+    type: metric
+    metric_name: rfc6035_2otel.duplicates
+    stability: development
+    brief: "Deduplicated SIP PUBLISH retransmissions by configured sender."
+    instrument: counter
+    unit: "{report}"
+    attributes:
+      - ref: rfc6035.sender.name
+        requirement_level: required
+  - id: metric.rfc6035_2otel.responses
+    type: metric
+    metric_name: rfc6035_2otel.responses
+    stability: development
+    brief: "SIP responses sent by status code."
+    instrument: counter
+    unit: "{response}"
+    attributes:
+      - ref: rfc6035.response.status_code
+        requirement_level: required
+  - id: metric.rfc6035_2otel.export_failures
+    type: metric
+    metric_name: rfc6035_2otel.export_failures
+    stability: development
+    brief: "Failed OTLP exports by signal pipeline."
+    instrument: counter
+    unit: "{failure}"
+    attributes:
+      - ref: rfc6035_2otel.signal
+        requirement_level: required
+  - id: metric.rfc6035_2otel.dedupe_cache.usage
+    type: metric
+    metric_name: rfc6035_2otel.dedupe_cache.usage
+    stability: development
+    brief: "Current number of entries in the SIP deduplication cache."
+    instrument: updowncounter
+    unit: "{entry}"
+  - id: metric.rfc6035_2otel.report.process.duration
+    type: metric
+    metric_name: rfc6035_2otel.report.process.duration
+    stability: development
+    brief: "Time spent parsing and exporting a voice-quality report."
+    instrument: histogram
+    unit: "s"
+    attributes:
+      - ref: rfc6035.report.dialect
+        requirement_level: required

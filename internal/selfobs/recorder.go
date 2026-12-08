@@ -9,6 +9,9 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+	otelsemconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+
+	"github.com/rknightion/rfc6035-2otel/internal/telemetry/semconv"
 )
 
 const instrumentationName = "github.com/rknightion/rfc6035-2otel/internal/selfobs"
@@ -71,53 +74,64 @@ func New(meterProvider metric.MeterProvider, build BuildInfo, senderNames []stri
 	// dimensionless, but Prometheus compatibility translation renders an
 	// explicit OTel unit of "1" as a _ratio suffix. The frozen public series is
 	// rfc6035_2otel_build_info, matching the sibling collector's build metric.
-	buildInfo, err := meter.Float64ObservableGauge("rfc6035_2otel.build_info")
+	buildInfo, err := meter.Float64ObservableGauge(
+		semconv.Rfc60352otelBuildInfoName,
+		metric.WithDescription(semconv.Rfc60352otelBuildInfoDescription),
+	)
 	if err != nil {
 		return nil, err
 	}
 	if _, err := meter.RegisterCallback(func(_ context.Context, observer metric.Observer) error {
 		observer.ObserveFloat64(buildInfo, 1, metric.WithAttributes(
-			attribute.String("service.version", build.Version),
-			attribute.String("vcs.ref.head.revision", build.Revision),
-			attribute.String("rfc6035_2otel.build.date", build.Date),
-			attribute.String("rfc6035_2otel.build.go_version", build.GoVersion),
+			otelsemconv.ServiceVersion(build.Version),
+			otelsemconv.VCSRefHeadRevision(build.Revision),
+			semconv.Rfc60352otelBuildDateKey.String(build.Date),
+			semconv.Rfc60352otelBuildGoVersionKey.String(build.GoVersion),
 		))
 		return nil
 	}, buildInfo); err != nil {
 		return nil, err
 	}
-	newCounter := func(name, unit string) (metric.Int64Counter, error) {
-		return meter.Int64Counter(name, metric.WithUnit(unit))
+	newCounter := func(name, unit, description string) (metric.Int64Counter, error) {
+		return meter.Int64Counter(name, metric.WithUnit(unit), metric.WithDescription(description))
 	}
-	datagrams, err := newCounter("rfc6035_2otel.datagrams", "{datagram}")
+	datagrams, err := newCounter(semconv.Rfc60352otelDatagramsName, semconv.Rfc60352otelDatagramsUnit, semconv.Rfc60352otelDatagramsDescription)
 	if err != nil {
 		return nil, err
 	}
-	reports, err := newCounter("rfc6035_2otel.reports", "{report}")
+	reports, err := newCounter(semconv.Rfc60352otelReportsName, semconv.Rfc60352otelReportsUnit, semconv.Rfc60352otelReportsDescription)
 	if err != nil {
 		return nil, err
 	}
-	parseErrors, err := newCounter("rfc6035_2otel.parse_errors", "{error}")
+	parseErrors, err := newCounter(semconv.Rfc60352otelParseErrorsName, semconv.Rfc60352otelParseErrorsUnit, semconv.Rfc60352otelParseErrorsDescription)
 	if err != nil {
 		return nil, err
 	}
-	duplicates, err := newCounter("rfc6035_2otel.duplicates", "{report}")
+	duplicates, err := newCounter(semconv.Rfc60352otelDuplicatesName, semconv.Rfc60352otelDuplicatesUnit, semconv.Rfc60352otelDuplicatesDescription)
 	if err != nil {
 		return nil, err
 	}
-	responses, err := newCounter("rfc6035_2otel.responses", "{response}")
+	responses, err := newCounter(semconv.Rfc60352otelResponsesName, semconv.Rfc60352otelResponsesUnit, semconv.Rfc60352otelResponsesDescription)
 	if err != nil {
 		return nil, err
 	}
-	exportFailures, err := newCounter("rfc6035_2otel.export_failures", "{failure}")
+	exportFailures, err := newCounter(semconv.Rfc60352otelExportFailuresName, semconv.Rfc60352otelExportFailuresUnit, semconv.Rfc60352otelExportFailuresDescription)
 	if err != nil {
 		return nil, err
 	}
-	dedupeUsage, err := meter.Int64UpDownCounter("rfc6035_2otel.dedupe_cache.usage", metric.WithUnit("{entry}"))
+	dedupeUsage, err := meter.Int64UpDownCounter(
+		semconv.Rfc60352otelDedupeCacheUsageName,
+		metric.WithUnit(semconv.Rfc60352otelDedupeCacheUsageUnit),
+		metric.WithDescription(semconv.Rfc60352otelDedupeCacheUsageDescription),
+	)
 	if err != nil {
 		return nil, err
 	}
-	processDuration, err := meter.Float64Histogram("rfc6035_2otel.report.process.duration", metric.WithUnit("s"))
+	processDuration, err := meter.Float64Histogram(
+		semconv.Rfc60352otelReportProcessDurationName,
+		metric.WithUnit(semconv.Rfc60352otelReportProcessDurationUnit),
+		metric.WithDescription(semconv.Rfc60352otelReportProcessDurationDescription),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -125,19 +139,30 @@ func New(meterProvider metric.MeterProvider, build BuildInfo, senderNames []stri
 }
 
 func (r *recorder) RecordDatagram(ctx context.Context, outcome string) error {
-	outcome, err := closed("datagram outcome", outcome, "accepted", "rejected", "malformed")
+	outcome, err := closed("datagram outcome", outcome,
+		semconv.Rfc60352otelDatagramOutcomeAccepted.Value.AsString(),
+		semconv.Rfc60352otelDatagramOutcomeRejected.Value.AsString(),
+		semconv.Rfc60352otelDatagramOutcomeMalformed.Value.AsString(),
+	)
 	if err != nil {
 		return err
 	}
-	r.datagrams.Add(ctx, 1, metric.WithAttributes(attribute.String("rfc6035_2otel.datagram.outcome", outcome)))
+	r.datagrams.Add(ctx, 1, metric.WithAttributes(semconv.Rfc60352otelDatagramOutcomeKey.String(outcome)))
 	return nil
 }
 func (r *recorder) RecordReport(ctx context.Context, dialect, reportType, sender string) error {
-	dialect, err := closed("report dialect", dialect, "standard", "prestandard")
+	dialect, err := closed("report dialect", dialect,
+		semconv.ReportDialectStandard.Value.AsString(),
+		semconv.ReportDialectPrestandard.Value.AsString(),
+	)
 	if err != nil {
 		return err
 	}
-	reportType, err = canonical("report type", reportType, "VQSessionReport", "VQIntervalReport", "VQAlertReport")
+	reportType, err = canonical("report type", reportType,
+		semconv.ReportTypeVqSessionReport.Value.AsString(),
+		semconv.ReportTypeVqIntervalReport.Value.AsString(),
+		semconv.ReportTypeVqAlertReport.Value.AsString(),
+	)
 	if err != nil {
 		return err
 	}
@@ -145,7 +170,11 @@ func (r *recorder) RecordReport(ctx context.Context, dialect, reportType, sender
 	if err != nil {
 		return err
 	}
-	r.reports.Add(ctx, 1, metric.WithAttributes(attribute.String("rfc6035.report.dialect", dialect), attribute.String("rfc6035.report.type", reportType), attribute.String("rfc6035.sender.name", sender)))
+	r.reports.Add(ctx, 1, metric.WithAttributes(
+		semconv.ReportDialectKey.String(dialect),
+		semconv.ReportTypeKey.String(reportType),
+		semconv.SenderNameKey.String(sender),
+	))
 	return nil
 }
 func (r *recorder) RecordParseError(ctx context.Context, errorType string) error {
@@ -153,7 +182,7 @@ func (r *recorder) RecordParseError(ctx context.Context, errorType string) error
 	if err != nil {
 		return err
 	}
-	r.parseErrors.Add(ctx, 1, metric.WithAttributes(attribute.String("error.type", errorType)))
+	r.parseErrors.Add(ctx, 1, metric.WithAttributes(otelsemconv.ErrorTypeKey.String(errorType)))
 	return nil
 }
 func (r *recorder) RecordDuplicate(ctx context.Context, sender string) error {
@@ -161,36 +190,52 @@ func (r *recorder) RecordDuplicate(ctx context.Context, sender string) error {
 	if err != nil {
 		return err
 	}
-	r.duplicates.Add(ctx, 1, metric.WithAttributes(attribute.String("rfc6035.sender.name", sender)))
+	r.duplicates.Add(ctx, 1, metric.WithAttributes(semconv.SenderNameKey.String(sender)))
 	return nil
 }
 func (r *recorder) RecordResponse(ctx context.Context, status int) error {
-	if status != 200 && status != 405 && status != 415 && status != 489 {
+	var statusAttr attribute.KeyValue
+	switch status {
+	case 200:
+		statusAttr = semconv.ResponseStatusCodeStatus200
+	case 405:
+		statusAttr = semconv.ResponseStatusCodeStatus405
+	case 415:
+		statusAttr = semconv.ResponseStatusCodeStatus415
+	case 489:
+		statusAttr = semconv.ResponseStatusCodeStatus489
+	default:
 		return fmt.Errorf("selfobs: unsupported response status %d", status)
 	}
-	r.responses.Add(ctx, 1, metric.WithAttributes(attribute.String("rfc6035.response.status_code", fmt.Sprintf("%d", status))))
+	r.responses.Add(ctx, 1, metric.WithAttributes(statusAttr))
 	return nil
 }
 func (r *recorder) RecordExportFailure(ctx context.Context, signal string) error {
-	signal, err := closed("signal", signal, "metrics", "logs")
+	signal, err := closed("signal", signal,
+		semconv.Rfc60352otelSignalMetrics.Value.AsString(),
+		semconv.Rfc60352otelSignalLogs.Value.AsString(),
+	)
 	if err != nil {
 		return err
 	}
-	r.exportFailures.Add(ctx, 1, metric.WithAttributes(attribute.String("rfc6035_2otel.signal", signal)))
+	r.exportFailures.Add(ctx, 1, metric.WithAttributes(semconv.Rfc60352otelSignalKey.String(signal)))
 	return nil
 }
 func (r *recorder) RecordDedupeCacheChange(ctx context.Context, delta int64) {
 	r.dedupeUsage.Add(ctx, delta)
 }
 func (r *recorder) RecordProcessDuration(ctx context.Context, dialect string, duration time.Duration) error {
-	dialect, err := closed("report dialect", dialect, "standard", "prestandard")
+	dialect, err := closed("report dialect", dialect,
+		semconv.ReportDialectStandard.Value.AsString(),
+		semconv.ReportDialectPrestandard.Value.AsString(),
+	)
 	if err != nil {
 		return err
 	}
 	if duration < 0 {
 		return errors.New("selfobs: process duration must not be negative")
 	}
-	r.processDuration.Record(ctx, duration.Seconds(), metric.WithAttributes(attribute.String("rfc6035.report.dialect", dialect)))
+	r.processDuration.Record(ctx, duration.Seconds(), metric.WithAttributes(semconv.ReportDialectKey.String(dialect)))
 	return nil
 }
 

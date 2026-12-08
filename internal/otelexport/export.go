@@ -21,6 +21,9 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/metric"
+	otelsemconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+
+	"github.com/rknightion/rfc6035-2otel/internal/telemetry/semconv"
 )
 
 const instrumentationName = "github.com/rknightion/rfc6035-2otel/internal/otelexport"
@@ -83,47 +86,52 @@ func New(meterProvider metric.MeterProvider, loggerProvider log.LoggerProvider, 
 		return nil, errors.New("otelexport: nil logger provider")
 	}
 	meter := meterProvider.Meter(instrumentationName)
-	newHistogram := func(name, unit string, boundaries []float64) (metric.Float64Histogram, error) {
-		return meter.Float64Histogram(name, metric.WithUnit(unit), metric.WithExplicitBucketBoundaries(boundaries...))
+	newHistogram := func(name, unit, description string, boundaries []float64) (metric.Float64Histogram, error) {
+		return meter.Float64Histogram(
+			name,
+			metric.WithUnit(unit),
+			metric.WithDescription(description),
+			metric.WithExplicitBucketBoundaries(boundaries...),
+		)
 	}
 	mosBounds := []float64{1, 1.5, 2, 2.5, 3, 3.5, 3.8, 4, 4.2, 4.4, 5}
 	rFactorBounds := []float64{0, 20, 40, 50, 60, 70, 80, 90, 94, 100}
 	lossBounds := []float64{0, 0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1}
 	delayBounds := []float64{0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 1}
 
-	mosLQ, err := newHistogram("rfc6035.call.mos_lq", "1", mosBounds)
+	mosLQ, err := newHistogram(semconv.CallMosLqName, semconv.CallMosLqUnit, semconv.CallMosLqDescription, mosBounds)
 	if err != nil {
 		return nil, err
 	}
-	mosCQ, err := newHistogram("rfc6035.call.mos_cq", "1", mosBounds)
+	mosCQ, err := newHistogram(semconv.CallMosCqName, semconv.CallMosCqUnit, semconv.CallMosCqDescription, mosBounds)
 	if err != nil {
 		return nil, err
 	}
-	rFactorLQ, err := newHistogram("rfc6035.call.r_factor_lq", "1", rFactorBounds)
+	rFactorLQ, err := newHistogram(semconv.CallRFactorLqName, semconv.CallRFactorLqUnit, semconv.CallRFactorLqDescription, rFactorBounds)
 	if err != nil {
 		return nil, err
 	}
-	rFactorCQ, err := newHistogram("rfc6035.call.r_factor_cq", "1", rFactorBounds)
+	rFactorCQ, err := newHistogram(semconv.CallRFactorCqName, semconv.CallRFactorCqUnit, semconv.CallRFactorCqDescription, rFactorBounds)
 	if err != nil {
 		return nil, err
 	}
-	packetLoss, err := newHistogram("rfc6035.call.packet_loss", "1", lossBounds)
+	packetLoss, err := newHistogram(semconv.CallPacketLossName, semconv.CallPacketLossUnit, semconv.CallPacketLossDescription, lossBounds)
 	if err != nil {
 		return nil, err
 	}
-	discardRate, err := newHistogram("rfc6035.call.discard_rate", "1", lossBounds)
+	discardRate, err := newHistogram(semconv.CallDiscardRateName, semconv.CallDiscardRateUnit, semconv.CallDiscardRateDescription, lossBounds)
 	if err != nil {
 		return nil, err
 	}
-	roundTripDelay, err := newHistogram("rfc6035.call.round_trip_delay", "s", delayBounds)
+	roundTripDelay, err := newHistogram(semconv.CallRoundTripDelayName, semconv.CallRoundTripDelayUnit, semconv.CallRoundTripDelayDescription, delayBounds)
 	if err != nil {
 		return nil, err
 	}
-	oneWayDelay, err := newHistogram("rfc6035.call.one_way_delay", "s", delayBounds)
+	oneWayDelay, err := newHistogram(semconv.CallOneWayDelayName, semconv.CallOneWayDelayUnit, semconv.CallOneWayDelayDescription, delayBounds)
 	if err != nil {
 		return nil, err
 	}
-	jitter, err := newHistogram("rfc6035.call.jitter", "s", delayBounds)
+	jitter, err := newHistogram(semconv.CallJitterName, semconv.CallJitterUnit, semconv.CallJitterDescription, delayBounds)
 	if err != nil {
 		return nil, err
 	}
@@ -144,66 +152,66 @@ func New(meterProvider metric.MeterProvider, loggerProvider log.LoggerProvider, 
 // log record for report. It does not create spans.
 func (e *Exporter) Export(ctx context.Context, report Report) {
 	base := []attribute.KeyValue{
-		attribute.String("rfc6035.report.dialect", boundedDialect(report.Dialect)),
-		attribute.String("rfc6035.report.type", boundedReportType(report.ReportType)),
-		attribute.String("rfc6035.sender.name", e.boundedSenderName(report.SourceAddress)),
+		semconv.ReportDialectKey.String(boundedDialect(report.Dialect)),
+		semconv.ReportTypeKey.String(boundedReportType(report.ReportType)),
+		semconv.SenderNameKey.String(e.boundedSenderName(report.SourceAddress)),
 	}
-	e.recordDirection(ctx, e.mosLQ, report.LocalMOSLQ, base, "local", 1)
-	e.recordDirection(ctx, e.mosLQ, report.RemoteMOSLQ, base, "remote", 1)
-	e.recordDirection(ctx, e.mosCQ, report.LocalMOSCQ, base, "local", 1)
-	e.recordDirection(ctx, e.mosCQ, report.RemoteMOSCQ, base, "remote", 1)
-	e.recordDirection(ctx, e.rFactorLQ, report.LocalRFactorLQ, base, "local", 1)
-	e.recordDirection(ctx, e.rFactorLQ, report.RemoteRFactorLQ, base, "remote", 1)
-	e.recordDirection(ctx, e.rFactorCQ, report.LocalRFactorCQ, base, "local", 1)
-	e.recordDirection(ctx, e.rFactorCQ, report.RemoteRFactorCQ, base, "remote", 1)
-	e.recordDirection(ctx, e.packetLoss, report.LocalPacketLoss, base, "local", 0.01)
-	e.recordDirection(ctx, e.packetLoss, report.RemotePacketLoss, base, "remote", 0.01)
-	e.recordDirection(ctx, e.discardRate, report.LocalDiscardRate, base, "local", 0.01)
-	e.recordDirection(ctx, e.discardRate, report.RemoteDiscardRate, base, "remote", 0.01)
-	e.recordDirection(ctx, e.roundTripDelay, report.LocalRTD, base, "local", 0.001)
-	e.recordDirection(ctx, e.roundTripDelay, report.RemoteRTD, base, "remote", 0.001)
-	e.recordDirection(ctx, e.oneWayDelay, report.LocalOneWayDelay, base, "local", 0.001)
-	e.recordDirection(ctx, e.oneWayDelay, report.RemoteOneWayDelay, base, "remote", 0.001)
-	e.recordJitter(ctx, report.LocalIAJ, base, "local", "interarrival")
-	e.recordJitter(ctx, report.RemoteIAJ, base, "remote", "interarrival")
-	e.recordJitter(ctx, report.LocalMAJ, base, "local", "mean_absolute")
-	e.recordJitter(ctx, report.RemoteMAJ, base, "remote", "mean_absolute")
+	e.recordDirection(ctx, e.mosLQ, report.LocalMOSLQ, base, semconv.ReportSideLocal, 1)
+	e.recordDirection(ctx, e.mosLQ, report.RemoteMOSLQ, base, semconv.ReportSideRemote, 1)
+	e.recordDirection(ctx, e.mosCQ, report.LocalMOSCQ, base, semconv.ReportSideLocal, 1)
+	e.recordDirection(ctx, e.mosCQ, report.RemoteMOSCQ, base, semconv.ReportSideRemote, 1)
+	e.recordDirection(ctx, e.rFactorLQ, report.LocalRFactorLQ, base, semconv.ReportSideLocal, 1)
+	e.recordDirection(ctx, e.rFactorLQ, report.RemoteRFactorLQ, base, semconv.ReportSideRemote, 1)
+	e.recordDirection(ctx, e.rFactorCQ, report.LocalRFactorCQ, base, semconv.ReportSideLocal, 1)
+	e.recordDirection(ctx, e.rFactorCQ, report.RemoteRFactorCQ, base, semconv.ReportSideRemote, 1)
+	e.recordDirection(ctx, e.packetLoss, report.LocalPacketLoss, base, semconv.ReportSideLocal, 0.01)
+	e.recordDirection(ctx, e.packetLoss, report.RemotePacketLoss, base, semconv.ReportSideRemote, 0.01)
+	e.recordDirection(ctx, e.discardRate, report.LocalDiscardRate, base, semconv.ReportSideLocal, 0.01)
+	e.recordDirection(ctx, e.discardRate, report.RemoteDiscardRate, base, semconv.ReportSideRemote, 0.01)
+	e.recordDirection(ctx, e.roundTripDelay, report.LocalRTD, base, semconv.ReportSideLocal, 0.001)
+	e.recordDirection(ctx, e.roundTripDelay, report.RemoteRTD, base, semconv.ReportSideRemote, 0.001)
+	e.recordDirection(ctx, e.oneWayDelay, report.LocalOneWayDelay, base, semconv.ReportSideLocal, 0.001)
+	e.recordDirection(ctx, e.oneWayDelay, report.RemoteOneWayDelay, base, semconv.ReportSideRemote, 0.001)
+	e.recordJitter(ctx, report.LocalIAJ, base, semconv.ReportSideLocal, semconv.JitterKindInterarrival)
+	e.recordJitter(ctx, report.RemoteIAJ, base, semconv.ReportSideRemote, semconv.JitterKindInterarrival)
+	e.recordJitter(ctx, report.LocalMAJ, base, semconv.ReportSideLocal, semconv.JitterKindMeanAbsolute)
+	e.recordJitter(ctx, report.RemoteMAJ, base, semconv.ReportSideRemote, semconv.JitterKindMeanAbsolute)
 
 	record := log.Record{}
-	record.SetEventName("rfc6035.report.received")
+	record.SetEventName(semconv.ReportReceivedEvent)
 	record.SetSeverity(log.SeverityInfo)
 	record.SetBody(attribute.StringValue(report.RawReport))
 	record.AddAttributes(e.logAttributes(report)...)
 	e.logger.Emit(ctx, record)
 }
 
-func (e *Exporter) recordDirection(ctx context.Context, histogram metric.Float64Histogram, value *float64, base []attribute.KeyValue, side string, scale float64) {
+func (e *Exporter) recordDirection(ctx context.Context, histogram metric.Float64Histogram, value *float64, base []attribute.KeyValue, side attribute.KeyValue, scale float64) {
 	if value == nil {
 		return
 	}
 	converted := *value * scale
-	attrs := append(append([]attribute.KeyValue{}, base...), attribute.String("rfc6035.report.side", side))
+	attrs := append(append([]attribute.KeyValue{}, base...), side)
 	histogram.Record(ctx, converted, metric.WithAttributes(attrs...))
 }
 
-func (e *Exporter) recordJitter(ctx context.Context, value *float64, base []attribute.KeyValue, direction, kind string) {
+func (e *Exporter) recordJitter(ctx context.Context, value *float64, base []attribute.KeyValue, side, kind attribute.KeyValue) {
 	if value == nil {
 		return
 	}
-	attrs := append(append([]attribute.KeyValue{}, base...), attribute.String("rfc6035.report.side", direction), attribute.String("rfc6035.jitter.kind", kind))
+	attrs := append(append([]attribute.KeyValue{}, base...), side, kind)
 	e.jitter.Record(ctx, *value/1000, metric.WithAttributes(attrs...))
 }
 
 func (e *Exporter) logAttributes(report Report) []attribute.KeyValue {
 	attrs := []attribute.KeyValue{
-		attribute.String("rfc6035.report.call_id", report.CallID),
-		attribute.String("rfc6035.report.dialect", boundedDialect(report.Dialect)),
-		attribute.String("rfc6035.report.type", boundedReportType(report.ReportType)),
-		attribute.String("rfc6035.sender.name", e.boundedSenderName(report.SourceAddress)),
-		attribute.String("client.address", report.SourceAddress),
-		attribute.Int("client.port", report.SourcePort),
-		attribute.String("network.transport", "udp"),
-		attribute.String("network.protocol.name", "sip"),
+		semconv.ReportCallIDKey.String(report.CallID),
+		semconv.ReportDialectKey.String(boundedDialect(report.Dialect)),
+		semconv.ReportTypeKey.String(boundedReportType(report.ReportType)),
+		semconv.SenderNameKey.String(e.boundedSenderName(report.SourceAddress)),
+		otelsemconv.ClientAddress(report.SourceAddress),
+		otelsemconv.ClientPort(report.SourcePort),
+		otelsemconv.NetworkTransportUDP,
+		otelsemconv.NetworkProtocolName("sip"),
 	}
 	keys := make([]string, 0, len(report.Fields))
 	for key := range report.Fields {
@@ -221,7 +229,7 @@ func (e *Exporter) logAttributes(report Report) []attribute.KeyValue {
 			normalized = base + "_" + suffix
 		}
 		used[normalized] = true
-		prefix := "rfc6035.field." + normalized
+		prefix := string(semconv.FieldKey) + "." + normalized
 		attrs = append(attrs, attribute.String(prefix, report.Fields[key]))
 		if key != normalized {
 			attrs = append(attrs, attribute.String(prefix+".original_key", key))
@@ -250,10 +258,12 @@ func boundedDialect(value string) string {
 
 func boundedReportType(value string) string {
 	switch value {
-	case "VQSessionReport", "VQIntervalReport", "VQAlertReport":
+	case semconv.ReportTypeVqSessionReport.Value.AsString(),
+		semconv.ReportTypeVqIntervalReport.Value.AsString(),
+		semconv.ReportTypeVqAlertReport.Value.AsString():
 		return value
 	default:
-		return "unknown"
+		return semconv.ReportTypeUnknown.Value.AsString()
 	}
 }
 

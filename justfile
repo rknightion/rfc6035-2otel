@@ -1,5 +1,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
+import 'semconv.just'
+
 version := `git describe --tags --always --dirty 2>/dev/null || echo dev`
 commit := `git rev-parse HEAD 2>/dev/null || echo unknown`
 build_date := `date -u +%Y-%m-%dT%H:%M:%SZ`
