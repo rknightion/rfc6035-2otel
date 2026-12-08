@@ -1,21 +1,137 @@
+# Go v2 baseline from rknightion/.github docs/go/.golangci.yml with
+# project-specific architectural boundaries (depguard) and banned calls (forbidigo).
 version: "2"
+
 linters:
   default: standard
   enable:
     - bodyclose
+    - depguard
     - errorlint
+    - forbidigo
     - gosec
     - misspell
     - unconvert
+  settings:
+    depguard:
+      rules:
+        deprecated-stdlib:
+          list-mode: lax
+          files:
+            - $all
+            - "!$test"
+          deny:
+            - pkg: io/ioutil
+              desc: Use os or io instead of the deprecated io/ioutil package.
+        internal-otel-lifecycle:
+          list-mode: lax
+          files:
+            - "**/internal/*.go"
+            - "**/internal/**/*.go"
+            - "!$test"
+          deny:
+            - pkg: go.opentelemetry.io/otel/sdk
+              desc: Keep OpenTelemetry SDK lifecycle and providers in cmd/rfc6035-2otel; internal packages accept API interfaces.
+            - pkg: go.opentelemetry.io/otel/exporters
+              desc: Keep OTLP exporters in cmd/rfc6035-2otel; internal packages must not construct exporters.
+        vqreport-isolation:
+          list-mode: lax
+          files:
+            - "**/internal/vqreport/*.go"
+            - "**/internal/vqreport/**/*.go"
+          deny:
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/sip
+              desc: Keep internal/vqreport independent of internal/sip; wire them in cmd/rfc6035-2otel.
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/otelexport
+              desc: Keep internal/vqreport independent of internal/otelexport; wire them in cmd/rfc6035-2otel.
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/config
+              desc: Keep internal/vqreport independent of internal/config.
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/selfobs
+              desc: Keep internal/vqreport independent of internal/selfobs.
+            - pkg: go.opentelemetry.io/otel
+              desc: Keep internal/vqreport free of OpenTelemetry dependencies.
+            - pkg: gopkg.in/yaml.v3
+              desc: Keep YAML configuration parsing inside internal/config.
+        sip-isolation:
+          list-mode: lax
+          files:
+            - "**/internal/sip/*.go"
+            - "**/internal/sip/**/*.go"
+          deny:
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/vqreport
+              desc: Keep internal/sip independent of internal/vqreport; pass payloads through Handler.
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/otelexport
+              desc: Keep internal/sip independent of internal/otelexport; wire them in cmd/rfc6035-2otel.
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/config
+              desc: Keep internal/sip independent of internal/config; pass sip.Config from the caller.
+            - pkg: go.opentelemetry.io/otel
+              desc: Keep internal/sip free of OpenTelemetry dependencies; use Observer.
+            - pkg: gopkg.in/yaml.v3
+              desc: Keep YAML configuration parsing inside internal/config.
+        config-isolation:
+          list-mode: lax
+          files:
+            - "**/internal/config/*.go"
+            - "**/internal/config/**/*.go"
+          deny:
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/sip
+              desc: Keep internal/config independent of internal/sip.
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/vqreport
+              desc: Keep internal/config independent of internal/vqreport.
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/otelexport
+              desc: Keep internal/config independent of internal/otelexport.
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/selfobs
+              desc: Keep internal/config independent of internal/selfobs.
+            - pkg: go.opentelemetry.io/otel
+              desc: Keep internal/config free of OpenTelemetry dependencies.
+        otelexport-isolation:
+          list-mode: lax
+          files:
+            - "**/internal/otelexport/*.go"
+            - "**/internal/otelexport/**/*.go"
+          deny:
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/sip
+              desc: Keep internal/otelexport independent of internal/sip; wire them in cmd/rfc6035-2otel.
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/vqreport
+              desc: Keep internal/otelexport independent of internal/vqreport; accept otelexport.Report.
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/config
+              desc: Keep internal/otelexport independent of internal/config.
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/selfobs
+              desc: Keep internal/otelexport independent of internal/selfobs.
+        selfobs-isolation:
+          list-mode: lax
+          files:
+            - "**/internal/selfobs/*.go"
+            - "**/internal/selfobs/**/*.go"
+          deny:
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/sip
+              desc: Keep internal/selfobs independent of internal/sip.
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/vqreport
+              desc: Keep internal/selfobs independent of internal/vqreport.
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/config
+              desc: Keep internal/selfobs independent of internal/config.
+            - pkg: github.com/rknightion/rfc6035-2otel/internal/otelexport
+              desc: Keep internal/selfobs independent of internal/otelexport.
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^fmt\.Print.*$
+          msg: Use structured logging (log/slog) instead of fmt.Print*.
+        - pattern: ^http\.DefaultClient$
+          msg: Construct an *http.Client with explicit timeouts instead of http.DefaultClient.
   exclusions:
-    presets:
-      - common-false-positives
-      - std-error-handling
+    generated: lax
     rules:
-      - path: _test\.go
-        linters: [bodyclose, errcheck, gosec]
+      # Test fixtures often use weaker hashes, synthetic credentials or local subprocesses,
+      # and tests may print or inspect default clients directly.
+      - path: _test\.go$
+        linters:
+          - forbidigo
+          - gosec
+
 formatters:
-  enable: [gofmt, goimports]
-issues:
-  max-issues-per-linter: 0
-  max-same-issues: 0
+  enable:
+    - gofmt
+    - goimports
+  exclusions:
+    generated: lax

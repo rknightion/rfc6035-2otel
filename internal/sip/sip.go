@@ -91,7 +91,7 @@ func (l *Listener) ListenAndServe(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	return l.Serve(ctx, conn)
 }
 

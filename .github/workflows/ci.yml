@@ -63,7 +63,7 @@ jobs:
       # The recipes of `just check` that no other job of this workflow runs. The Go lint and vet
       # checks run in the golangci-lint job, vuln and fuzz have their own jobs, and go test -race
       # compiles every package. Run these recipes together so the Python unit tests run only once.
-      - run: just fmt-check lint-python typecheck tidy-check gen-check test </dev/null
+      - run: just fmt-check deadcode lint-python typecheck tidy-check gen-check test </dev/null
 
   lint:
     name: golangci-lint

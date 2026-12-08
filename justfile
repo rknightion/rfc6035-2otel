@@ -9,16 +9,19 @@ chart_dir := "charts/rfc6035-2otel"
 
 # Keep this aligned with the version in .github/workflows/ci.yml's lint job.
 # renovate: datasource=go depName=github.com/golangci/golangci-lint/v2
-golangci_lint_version := "v2.14.0"
+golangci_lint_version := "v2.15.0"
+# renovate: datasource=go depName=golang.org/x/tools
+deadcode_version := "v0.53.0"
 # renovate: datasource=go depName=github.com/norwoodj/helm-docs
 helm_docs_version := "v1.14.2"
 # Keep this aligned with the vulnerability job in .github/workflows/ci.yml.
 # renovate: datasource=go depName=golang.org/x/vuln
-govulncheck_version := "v1.3.0"
+govulncheck_version := "v1.10.0"
 # Keep this aligned with the snapshot action in .github/workflows/ci.yml.
 # renovate: datasource=go depName=github.com/goreleaser/goreleaser/v2
-goreleaser_version := "v2.18.0"
+goreleaser_version := "v2.20.5"
 golangci_lint_dir := tools_dir + "/golangci-lint-" + golangci_lint_version
+deadcode_dir := tools_dir + "/deadcode-" + deadcode_version
 helm_docs_dir := tools_dir + "/helm-docs-" + helm_docs_version
 
 # Show the task surface.
@@ -26,7 +29,7 @@ default:
     @just --list </dev/null
 
 # Install repo-local tooling (idempotent; network access required).
-setup: _install-golangci-lint _install-helm-docs
+setup: _install-golangci-lint _install-deadcode _install-helm-docs
     go mod download
     uv sync --locked
 
@@ -45,6 +48,12 @@ cloud-bootstrap: setup
 _install-golangci-lint:
     mkdir -p {{ golangci_lint_dir }}
     test -x {{ golangci_lint_dir }}/golangci-lint || GOBIN={{ golangci_lint_dir }} go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{ golangci_lint_version }}
+
+# Install the pinned deadcode analyser used by just lint.
+[private]
+_install-deadcode:
+    mkdir -p {{ deadcode_dir }}
+    test -x {{ deadcode_dir }}/deadcode || GOBIN={{ deadcode_dir }} go install golang.org/x/tools/cmd/deadcode@{{ deadcode_version }}
 
 # Install the pinned Helm documentation generator.
 [private]
@@ -69,8 +78,14 @@ fmt-check:
 # Run Go and Python lint checks.
 [group('check')]
 [no-exit-message]
-lint: _install-golangci-lint lint-python
+lint: _install-golangci-lint lint-python deadcode
     {{ golangci_lint_dir }}/golangci-lint run ./...
+
+# Fail if whole-program reachability analysis finds unreachable Go functions.
+[group('check')]
+[no-exit-message]
+deadcode: _install-deadcode
+    out="$({{ deadcode_dir }}/deadcode -test ./...)"; test -z "$out" || { echo "Unreachable Go functions found:"; echo "$out"; exit 1; }
 
 [private]
 lint-python:
