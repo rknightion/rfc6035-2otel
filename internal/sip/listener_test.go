@@ -16,7 +16,7 @@ func TestListenerSurvivesHostileDatagramsAndDeduplicates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer server.Close()
+	defer func() { _ = server.Close() }()
 	var handled atomic.Int32
 	observer := &recordingObserver{}
 	listener, err := New(Config{
@@ -41,7 +41,7 @@ func TestListenerSurvivesHostileDatagramsAndDeduplicates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	for _, hostile := range [][]byte{nil, {0, 255, 1, 2}, []byte("PUBLISH"), make([]byte, 300)} {
 		if _, err := client.Write(hostile); err != nil {
 			t.Fatalf("send hostile input: %v", err)
@@ -130,20 +130,26 @@ func TestListenerRejectsWrongPublishShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer server.Close()
+	defer func() { _ = server.Close() }()
 	observer := &recordingObserver{}
 	listener, err := New(Config{Observer: observer})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go listener.Serve(ctx, server)
+	done := make(chan error, 1)
+	go func() { done <- listener.Serve(ctx, server) }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("Serve returned %v", err)
+		}
+	}()
 	client, err := net.DialUDP("udp", nil, server.LocalAddr().(*net.UDPAddr))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	base := "Via: SIP/2.0/UDP phone\r\nFrom: <sip:a>;tag=f\r\nTo: <sip:b>\r\nCall-ID: id\r\nCSeq: 1 PUBLISH\r\nContent-Type: application/vq-rtcpxr\r\nEvent: vq-rtcpxr\r\n\r\n"
 	for _, test := range []struct{ request, want string }{
 		{"OPTIONS sip:x SIP/2.0\r\n" + base, "405"},

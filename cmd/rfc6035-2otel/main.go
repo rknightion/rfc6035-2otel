@@ -60,12 +60,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *showVersion {
-		fmt.Fprintf(stdout, "%s (commit %s, built %s)\n", version, commit, buildDate)
+		_, _ = fmt.Fprintf(stdout, "%s (commit %s, built %s)\n", version, commit, buildDate)
 		return 0
 	}
 	if *healthAddress != "" {
 		if err := healthcheck(ctx, *healthAddress); err != nil {
-			fmt.Fprintf(stderr, "healthcheck: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "healthcheck: %v\n", err)
 			return 1
 		}
 		return 0
@@ -73,12 +73,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	cfg, err := config.Load(*configPath)
 	if err != nil {
-		fmt.Fprintf(stderr, "load configuration: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "load configuration: %v\n", err)
 		return 1
 	}
 	logger, err := newLogger(cfg.Log.Level, stderr)
 	if err != nil {
-		fmt.Fprintf(stderr, "configure logging: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "configure logging: %v\n", err)
 		return 1
 	}
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
@@ -436,7 +436,7 @@ func healthcheck(ctx context.Context, address string) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	deadline := time.Now().Add(2 * time.Second)
 	if err := conn.SetDeadline(deadline); err != nil {
 		return err

@@ -68,7 +68,7 @@ func Default() Config {
 func Load(path string) (*Config, error) {
 	cfg := Default()
 	if path != "" {
-		contents, err := os.ReadFile(path)
+		contents, err := os.ReadFile(path) //nolint:gosec // G304: path is the operator-supplied configuration file path.
 		if err != nil {
 			return nil, fmt.Errorf("config file %q: %w", path, err)
 		}
