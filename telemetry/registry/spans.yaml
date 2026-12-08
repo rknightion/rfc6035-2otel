@@ -1,0 +1,2 @@
+# rfc6035-2otel does not emit trace spans; see telemetry/registry/events.yaml for log events.
+groups: []
