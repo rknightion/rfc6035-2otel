@@ -11,7 +11,7 @@ chart_dir := "charts/rfc6035-2otel"
 
 # Keep this aligned with the version in .github/workflows/ci.yml's lint job.
 # renovate: datasource=go depName=github.com/golangci/golangci-lint/v2
-golangci_lint_version := "v2.15.0"
+golangci_lint_version := "v2.16.0"
 # renovate: datasource=go depName=golang.org/x/tools
 deadcode_version := "v0.53.0"
 # renovate: datasource=go depName=github.com/norwoodj/helm-docs
