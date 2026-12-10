@@ -18,7 +18,7 @@ deadcode_version := "v0.54.0"
 helm_docs_version := "v1.15.1"
 # Keep this aligned with the vulnerability job in .github/workflows/ci.yml.
 # renovate: datasource=go depName=golang.org/x/vuln
-govulncheck_version := "v1.10.0"
+govulncheck_version := "v1.11.0"
 # Keep this aligned with the snapshot action in .github/workflows/ci.yml.
 # renovate: datasource=go depName=github.com/goreleaser/goreleaser/v2
 goreleaser_version := "v2.20.6"
