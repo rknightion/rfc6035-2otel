@@ -21,7 +21,7 @@ jobs:
       id-token: write # exchanged for the scoped docs-sync token
     steps:
       - id: bao
-        uses: rknightion/.github/.github/actions/broker-token@0b65bcebb41b30f0588c9cea66b34fd0dfceebd6 # v1.47.1
+        uses: rknightion/.github/.github/actions/broker-token@935b50d64be47c30ac44d81831571ee35a6c76e2 # v1.48.0
         with:
           permission-set: docs-sync
           role: docs-sync-rfc6035-2otel
