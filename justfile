@@ -13,7 +13,7 @@ chart_dir := "charts/rfc6035-2otel"
 # renovate: datasource=go depName=github.com/golangci/golangci-lint/v2
 golangci_lint_version := "v2.16.0"
 # renovate: datasource=go depName=golang.org/x/tools
-deadcode_version := "v0.53.0"
+deadcode_version := "v0.54.0"
 # renovate: datasource=go depName=github.com/norwoodj/helm-docs
 helm_docs_version := "v1.15.1"
 # Keep this aligned with the vulnerability job in .github/workflows/ci.yml.
