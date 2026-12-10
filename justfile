@@ -21,7 +21,7 @@ helm_docs_version := "v1.15.1"
 govulncheck_version := "v1.10.0"
 # Keep this aligned with the snapshot action in .github/workflows/ci.yml.
 # renovate: datasource=go depName=github.com/goreleaser/goreleaser/v2
-goreleaser_version := "v2.20.5"
+goreleaser_version := "v2.20.6"
 golangci_lint_dir := tools_dir + "/golangci-lint-" + golangci_lint_version
 deadcode_dir := tools_dir + "/deadcode-" + deadcode_version
 helm_docs_dir := tools_dir + "/helm-docs-" + helm_docs_version
