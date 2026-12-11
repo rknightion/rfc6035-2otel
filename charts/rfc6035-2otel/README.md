@@ -12,7 +12,7 @@ Receive Poly RTCP-XR SIP PUBLISH reports over UDP and export metrics and logs ov
 
 ## Maintainers
 
-| Name | Email | Url |
+| Name | Email | URL |
 | ---- | ------ | --- |
 | rknightion |  |  |
 
