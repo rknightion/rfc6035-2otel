@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/rknightion/rfc6035-2otel/compare/v0.2.1...v0.2.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** build with Go 1.27.5 for GO-2026-7052/7051/7038 ([#301](https://github.com/rknightion/rfc6035-2otel/issues/301)) ([cb0c786](https://github.com/rknightion/rfc6035-2otel/commit/cb0c786783546f70a2e769ce5e9cc8447addb6b6))
+
 ## [0.2.1](https://github.com/rknightion/rfc6035-2otel/compare/v0.2.0...v0.2.1) (2026-11-30)
 
 
