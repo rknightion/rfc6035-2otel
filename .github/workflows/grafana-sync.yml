@@ -32,6 +32,7 @@ env:
 
 jobs:
   dashboards:
+    environment: grafana-sync
     name: publish dashboard to GitSync
     if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -203,6 +204,7 @@ jobs:
         run: rm -f "$GCX_CONFIG"
 
   rules:
+    environment: grafana-sync
     name: publish Grafana alert rules
     if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
