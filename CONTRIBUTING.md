@@ -32,7 +32,7 @@ bounded OTLP metrics plus raw-detail logs. Keep the protocol boundary and teleme
 - Update `spec/signal-catalog.json` and `docs/signals.md` together for a public signal contract
   change. `dashboards/`, `alerts/` and the generated region of `docs/signals.md` are built from
   `grafana/` and the catalogue: edit the input and run `just gen`, never the output.
-- Docs live in `docs/` and are published as a site. The project is licensed under AGPL-3.0-only.
+- Docs live in `docs/` and are published as a site. The project is licensed under Apache-2.0.
 <!-- vended:repo-facts:end -->
 
 ## Get set up

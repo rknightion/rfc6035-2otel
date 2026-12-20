@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/rknightion/rfc6035-2otel?style=flat)](https://github.com/rknightion/rfc6035-2otel/releases)
 [![CI](https://github.com/rknightion/rfc6035-2otel/actions/workflows/ci.yml/badge.svg)](https://github.com/rknightion/rfc6035-2otel/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rknightion/rfc6035-2otel/badge)](https://scorecard.dev/viewer/?uri=github.com/rknightion/rfc6035-2otel)
-[![Licence: AGPL-3.0](https://img.shields.io/github/license/rknightion/rfc6035-2otel?style=flat)](LICENSE)
+[![Licence: Apache-2.0](https://img.shields.io/github/license/rknightion/rfc6035-2otel?style=flat)](LICENSE)
 
 `rfc6035-2otel` is a single Go binary that receives [RFC 6035](https://www.rfc-editor.org/rfc/rfc6035) voice-quality reports (`application/vq-rtcpxr`) as SIP `PUBLISH` requests over UDP and exports OpenTelemetry metrics and logs over OTLP. It parses both the standard RFC 6035 dialect and the measured Poly pre-standard dialect, deduplicates UDP retransmissions, and keeps metric cardinality bounded while retaining full per-call report detail in logs.
 
@@ -80,4 +80,4 @@ Full operator documentation is published at **[m7kni.io/rfc6035-2otel](https://m
 
 ## Licence
 
-AGPL-3.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE).
