@@ -20,4 +20,4 @@ maintainers:
   - name: rknightion
 annotations:
   artifacthub.io/category: monitoring-logging
-  artifacthub.io/license: AGPL-3.0
+  artifacthub.io/license: Apache-2.0
