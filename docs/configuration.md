@@ -20,6 +20,10 @@ dedupe_window: "32s"
 `dedupe_window` must be positive. The default `32s` is approximately SIP Timer J and
 deduplicates accepted reports by `Call-ID` and `CSeq`.
 
+The retransmission cache holds at most 4096 responses and 4 MiB. When it is full the
+oldest entry is dropped first, so a retransmission of that report would be processed
+again.
+
 ## OTLP
 
 ```yaml

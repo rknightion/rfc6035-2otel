@@ -17,6 +17,13 @@ import (
 const (
 	defaultDedupeWindow = 32 * time.Second
 	defaultMaxDatagram  = 65535
+
+	// The retransmission cache is bounded as well as time limited. A phone sends
+	// a report per call or interval, so 4096 entries covers well over 100 new
+	// reports a second for the whole default window. When either limit is
+	// reached the oldest entry goes first.
+	maxCachedResponses = 4096
+	maxCachedBytes     = 4 << 20
 )
 
 // Publish is a validated SIP PUBLISH report delivered once per Call-ID/CSeq
@@ -56,6 +63,10 @@ type Listener struct {
 	config Config
 	mu     sync.Mutex
 	seen   map[string]cachedResponse
+	// order holds the keys of seen, oldest first. Every entry has the same
+	// lifetime, so this is also expiry order.
+	order       []string
+	cachedBytes int
 }
 
 type cachedResponse struct {
@@ -160,19 +171,33 @@ func (l *Listener) responseFor(key string, build func() []byte) ([]byte, bool, i
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()
-	var expired int64
-	for staleKey, entry := range l.seen {
-		if !entry.expires.After(now) {
-			delete(l.seen, staleKey)
-			expired++
-		}
+	var removed int64
+	for len(l.order) > 0 && !l.seen[l.order[0]].expires.After(now) {
+		l.removeOldest()
+		removed++
 	}
 	if entry, ok := l.seen[key]; ok {
-		return entry.response, true, -expired
+		return entry.response, true, -removed
 	}
 	response := build()
+	size := len(key) + len(response)
+	for len(l.order) > 0 && (len(l.order) >= maxCachedResponses || l.cachedBytes+size > maxCachedBytes) {
+		l.removeOldest()
+		removed++
+	}
 	l.seen[key] = cachedResponse{response: response, expires: now.Add(l.config.DedupeWindow)}
-	return response, false, 1 - expired
+	l.order = append(l.order, key)
+	l.cachedBytes += size
+	return response, false, 1 - removed
+}
+
+// removeOldest drops the oldest cache entry. The caller holds l.mu.
+func (l *Listener) removeOldest() {
+	key := l.order[0]
+	l.order[0] = ""
+	l.order = l.order[1:]
+	l.cachedBytes -= len(key) + len(l.seen[key].response)
+	delete(l.seen, key)
 }
 
 func (l *Listener) recordDatagram(ctx context.Context, outcome string) {
