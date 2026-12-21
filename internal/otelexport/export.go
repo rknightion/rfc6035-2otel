@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -26,7 +27,10 @@ import (
 	"github.com/rknightion/rfc6035-2otel/internal/telemetry/semconv"
 )
 
-const instrumentationName = "github.com/rknightion/rfc6035-2otel/internal/otelexport"
+const (
+	instrumentationName = "github.com/rknightion/rfc6035-2otel/internal/otelexport"
+	maxRepeatedSuffix   = 8
+)
 
 // Report is the exporter-owned, parser-neutral view of a voice-quality report.
 // Nil metric pointers mean that the report did not contain that observation and
@@ -219,14 +223,22 @@ func (e *Exporter) logAttributes(report Report) []attribute.KeyValue {
 	}
 	sort.Strings(keys)
 	used := make(map[string]bool, len(keys))
+	collisions := make(map[string]int)
 	for _, key := range keys {
 		if secretField(key) {
 			continue
 		}
 		base := normalizeFieldKey(key)
 		normalized := base
-		for suffix := "x"; used[normalized]; suffix += "x" {
-			normalized = base + "_" + suffix
+		// The first few colliding names gain one "x" per collision. Later ones are
+		// numbered, which keeps every name short.
+		for used[normalized] {
+			collisions[base]++
+			if n := collisions[base]; n <= maxRepeatedSuffix {
+				normalized = base + "_" + strings.Repeat("x", n)
+			} else {
+				normalized = base + "_x" + strconv.Itoa(n+1)
+			}
 		}
 		used[normalized] = true
 		prefix := string(semconv.FieldKey) + "." + normalized
