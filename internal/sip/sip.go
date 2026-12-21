@@ -248,12 +248,17 @@ func parseRequest(data []byte) (request, error) {
 	}
 	r := request{method: strings.ToUpper(strings.Fields(lines[0])[0]), headers: make(map[string]string)}
 	var current string
+	// Continued headers are collected and joined once, after the last line.
+	folded := make(map[string][]string)
 	for _, line := range lines[1:] {
 		if line == "" {
 			continue
 		}
 		if (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) && current != "" {
-			r.headers[current] += " " + strings.TrimSpace(line)
+			if folded[current] == nil {
+				folded[current] = []string{r.headers[current]}
+			}
+			folded[current] = append(folded[current], strings.TrimSpace(line))
 			continue
 		}
 		name, value, ok := strings.Cut(line, ":")
@@ -264,6 +269,9 @@ func parseRequest(data []byte) (request, error) {
 		if _, exists := r.headers[current]; !exists {
 			r.headers[current] = strings.TrimSpace(value)
 		}
+	}
+	for name, values := range folded {
+		r.headers[name] = strings.Join(values, " ")
 	}
 	if len(parts) == 2 {
 		r.body = []byte(parts[1])
