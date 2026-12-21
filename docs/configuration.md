@@ -27,6 +27,9 @@ again.
 The listener handles at most 32 datagrams at once. While all of them are busy, further
 datagrams wait in the socket receive buffer and the operating system drops any overflow.
 
+Only SIP/2.0 requests carrying `Via`, `From`, `To`, `Call-ID` and `CSeq` headers get a
+reply. Any other datagram is counted as malformed and discarded without one.
+
 ## OTLP
 
 ```yaml

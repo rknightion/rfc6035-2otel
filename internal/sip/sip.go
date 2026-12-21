@@ -256,10 +256,11 @@ func parseRequest(data []byte) (request, error) {
 		parts = strings.SplitN(string(data), "\n\n", 2)
 	}
 	lines := strings.Split(strings.ReplaceAll(parts[0], "\r\n", "\n"), "\n")
-	if len(lines) == 0 || len(strings.Fields(lines[0])) < 3 {
+	start := strings.Fields(lines[0])
+	if len(start) != 3 || !strings.EqualFold(start[2], "SIP/2.0") {
 		return request{}, errors.New("sip: malformed request line")
 	}
-	r := request{method: strings.ToUpper(strings.Fields(lines[0])[0]), headers: make(map[string]string)}
+	r := request{method: strings.ToUpper(start[0]), headers: make(map[string]string)}
 	var current string
 	// Continued headers are collected and joined once, after the last line.
 	folded := make(map[string][]string)
@@ -285,6 +286,12 @@ func parseRequest(data []byte) (request, error) {
 	}
 	for name, values := range folded {
 		r.headers[name] = strings.Join(values, " ")
+	}
+	// Every SIP request carries these; the second name is the compact form.
+	for _, names := range [][2]string{{"via", "v"}, {"from", "f"}, {"to", "t"}, {"call-id", "i"}, {"cseq", "cseq"}} {
+		if r.headers[names[0]] == "" && r.headers[names[1]] == "" {
+			return request{}, errors.New("sip: missing mandatory header")
+		}
 	}
 	if len(parts) == 2 {
 		r.body = []byte(parts[1])
