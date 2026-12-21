@@ -24,6 +24,9 @@ The retransmission cache holds at most 4096 responses and 4 MiB. When it is full
 oldest entry is dropped first, so a retransmission of that report would be processed
 again.
 
+The listener handles at most 32 datagrams at once. While all of them are busy, further
+datagrams wait in the socket receive buffer and the operating system drops any overflow.
+
 ## OTLP
 
 ```yaml

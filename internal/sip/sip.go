@@ -24,6 +24,10 @@ const (
 	// reached the oldest entry goes first.
 	maxCachedResponses = 4096
 	maxCachedBytes     = 4 << 20
+
+	// Handling a report is short and CPU bound, so a small number in flight is
+	// enough. Further datagrams wait in the socket buffer.
+	maxInFlight = 32
 )
 
 // Publish is a validated SIP PUBLISH report delivered once per Call-ID/CSeq
@@ -108,11 +112,12 @@ func (l *Listener) ListenAndServe(ctx context.Context) error {
 
 // Serve handles datagrams from conn concurrently. It does not close conn.
 func (l *Listener) Serve(ctx context.Context, conn net.PacketConn) error {
+	slots := make(chan struct{}, maxInFlight)
+	buffer := make([]byte, l.config.MaxDatagram+1)
 	for {
 		if err := conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond)); err != nil {
 			return err
 		}
-		buffer := make([]byte, l.config.MaxDatagram+1)
 		n, remote, err := conn.ReadFrom(buffer)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -129,7 +134,15 @@ func (l *Listener) Serve(ctx context.Context, conn net.PacketConn) error {
 			continue
 		}
 		data := append([]byte(nil), buffer[:n]...)
-		go l.handleDatagram(ctx, conn, remote, data)
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+			return nil
+		}
+		go func() {
+			defer func() { <-slots }()
+			l.handleDatagram(ctx, conn, remote, data)
+		}()
 	}
 }
 
