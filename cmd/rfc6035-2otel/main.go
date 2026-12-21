@@ -311,13 +311,17 @@ func hostname() string {
 
 func exportReport(report vqreport.Report, publish sip.Publish) otelexport.Report {
 	fields := make(map[string]string, len(report.Fields)+2)
+	// next remembers the last number tried for each repeated name.
+	next := make(map[string]int)
 	for _, field := range report.Fields {
 		key := field.Key
 		if _, exists := fields[key]; exists {
-			for n := 2; ; n++ {
+			n := max(next[key], 1)
+			for {
+				n++
 				candidate := fmt.Sprintf("%s[%d]", key, n)
 				if _, found := fields[candidate]; !found {
-					key = candidate
+					next[key], key = n, candidate
 					break
 				}
 			}

@@ -17,6 +17,17 @@ import (
 const (
 	defaultDedupeWindow = 32 * time.Second
 	defaultMaxDatagram  = 65535
+
+	// The retransmission cache is bounded as well as time limited. A phone sends
+	// a report per call or interval, so 4096 entries covers well over 100 new
+	// reports a second for the whole default window. When either limit is
+	// reached the oldest entry goes first.
+	maxCachedResponses = 4096
+	maxCachedBytes     = 4 << 20
+
+	// Handling a report is short and CPU bound, so a small number in flight is
+	// enough. Further datagrams wait in the socket buffer.
+	maxInFlight = 32
 )
 
 // Publish is a validated SIP PUBLISH report delivered once per Call-ID/CSeq
@@ -56,6 +67,10 @@ type Listener struct {
 	config Config
 	mu     sync.Mutex
 	seen   map[string]cachedResponse
+	// order holds the keys of seen, oldest first. Every entry has the same
+	// lifetime, so this is also expiry order.
+	order       []string
+	cachedBytes int
 }
 
 type cachedResponse struct {
@@ -97,11 +112,12 @@ func (l *Listener) ListenAndServe(ctx context.Context) error {
 
 // Serve handles datagrams from conn concurrently. It does not close conn.
 func (l *Listener) Serve(ctx context.Context, conn net.PacketConn) error {
+	slots := make(chan struct{}, maxInFlight)
+	buffer := make([]byte, l.config.MaxDatagram+1)
 	for {
 		if err := conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond)); err != nil {
 			return err
 		}
-		buffer := make([]byte, l.config.MaxDatagram+1)
 		n, remote, err := conn.ReadFrom(buffer)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -118,7 +134,15 @@ func (l *Listener) Serve(ctx context.Context, conn net.PacketConn) error {
 			continue
 		}
 		data := append([]byte(nil), buffer[:n]...)
-		go l.handleDatagram(ctx, conn, remote, data)
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+			return nil
+		}
+		go func() {
+			defer func() { <-slots }()
+			l.handleDatagram(ctx, conn, remote, data)
+		}()
 	}
 }
 
@@ -160,19 +184,33 @@ func (l *Listener) responseFor(key string, build func() []byte) ([]byte, bool, i
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()
-	var expired int64
-	for staleKey, entry := range l.seen {
-		if !entry.expires.After(now) {
-			delete(l.seen, staleKey)
-			expired++
-		}
+	var removed int64
+	for len(l.order) > 0 && !l.seen[l.order[0]].expires.After(now) {
+		l.removeOldest()
+		removed++
 	}
 	if entry, ok := l.seen[key]; ok {
-		return entry.response, true, -expired
+		return entry.response, true, -removed
 	}
 	response := build()
+	size := len(key) + len(response)
+	for len(l.order) > 0 && (len(l.order) >= maxCachedResponses || l.cachedBytes+size > maxCachedBytes) {
+		l.removeOldest()
+		removed++
+	}
 	l.seen[key] = cachedResponse{response: response, expires: now.Add(l.config.DedupeWindow)}
-	return response, false, 1 - expired
+	l.order = append(l.order, key)
+	l.cachedBytes += size
+	return response, false, 1 - removed
+}
+
+// removeOldest drops the oldest cache entry. The caller holds l.mu.
+func (l *Listener) removeOldest() {
+	key := l.order[0]
+	l.order[0] = ""
+	l.order = l.order[1:]
+	l.cachedBytes -= len(key) + len(l.seen[key].response)
+	delete(l.seen, key)
 }
 
 func (l *Listener) recordDatagram(ctx context.Context, outcome string) {
@@ -218,17 +256,23 @@ func parseRequest(data []byte) (request, error) {
 		parts = strings.SplitN(string(data), "\n\n", 2)
 	}
 	lines := strings.Split(strings.ReplaceAll(parts[0], "\r\n", "\n"), "\n")
-	if len(lines) == 0 || len(strings.Fields(lines[0])) < 3 {
+	start := strings.Fields(lines[0])
+	if len(start) != 3 || !strings.EqualFold(start[2], "SIP/2.0") {
 		return request{}, errors.New("sip: malformed request line")
 	}
-	r := request{method: strings.ToUpper(strings.Fields(lines[0])[0]), headers: make(map[string]string)}
+	r := request{method: strings.ToUpper(start[0]), headers: make(map[string]string)}
 	var current string
+	// Continued headers are collected and joined once, after the last line.
+	folded := make(map[string][]string)
 	for _, line := range lines[1:] {
 		if line == "" {
 			continue
 		}
 		if (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) && current != "" {
-			r.headers[current] += " " + strings.TrimSpace(line)
+			if folded[current] == nil {
+				folded[current] = []string{r.headers[current]}
+			}
+			folded[current] = append(folded[current], strings.TrimSpace(line))
 			continue
 		}
 		name, value, ok := strings.Cut(line, ":")
@@ -238,6 +282,15 @@ func parseRequest(data []byte) (request, error) {
 		current = strings.ToLower(strings.TrimSpace(name))
 		if _, exists := r.headers[current]; !exists {
 			r.headers[current] = strings.TrimSpace(value)
+		}
+	}
+	for name, values := range folded {
+		r.headers[name] = strings.Join(values, " ")
+	}
+	// Every SIP request carries these; the second name is the compact form.
+	for _, names := range [][2]string{{"via", "v"}, {"from", "f"}, {"to", "t"}, {"call-id", "i"}, {"cseq", "cseq"}} {
+		if r.headers[names[0]] == "" && r.headers[names[1]] == "" {
+			return request{}, errors.New("sip: missing mandatory header")
 		}
 	}
 	if len(parts) == 2 {

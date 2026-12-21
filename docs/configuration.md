@@ -20,6 +20,16 @@ dedupe_window: "32s"
 `dedupe_window` must be positive. The default `32s` is approximately SIP Timer J and
 deduplicates accepted reports by `Call-ID` and `CSeq`.
 
+The retransmission cache holds at most 4096 responses and 4 MiB. When it is full the
+oldest entry is dropped first, so a retransmission of that report would be processed
+again.
+
+The listener handles at most 32 datagrams at once. While all of them are busy, further
+datagrams wait in the socket receive buffer and the operating system drops any overflow.
+
+Only SIP/2.0 requests carrying `Via`, `From`, `To`, `Call-ID` and `CSeq` headers get a
+reply. Any other datagram is counted as malformed and discarded without one.
+
 ## OTLP
 
 ```yaml

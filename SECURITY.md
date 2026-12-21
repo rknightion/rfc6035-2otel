@@ -21,6 +21,7 @@ and raw vendor fields. Treat the OTLP backend as a trusted sink and control read
 Metrics carry only bounded dimensions and intentionally exclude those per-call values.
 
 Keep OTLP authorization headers in deployment secrets or environment variables, not
-committed configuration. Parsed authorization, password, cookie, API-key, and token
-fields are suppressed from exporter-generated log attributes; do not rely on that as a
-reason to include credentials in report bodies.
+committed configuration. Parsed authorization, password, secret, credential, bearer,
+cookie, API-key, and token fields are suppressed from exporter-generated log attributes,
+including grouped and repeated names; the raw report body is kept unchanged. Do not rely
+on the suppression as a reason to include credentials in report bodies.
