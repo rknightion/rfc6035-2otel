@@ -14,6 +14,7 @@ package otelexport
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -296,8 +297,17 @@ func normalizeFieldKey(key string) string {
 }
 
 func secretField(key string) bool {
-	normalized := strings.ToLower(strings.ReplaceAll(key, "-", "_"))
-	return strings.Contains(normalized, "authorization") || strings.Contains(normalized, "password") ||
-		strings.Contains(normalized, "cookie") || strings.Contains(normalized, "api_key") ||
-		strings.Contains(normalized, "token") || normalized == "auth"
+	// Fold every separator, including grouping dots and repeat numbers such as
+	// "[2]", so that each word of the name can be matched on its own.
+	segments := strings.FieldsFunc(strings.ToLower(key), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	normalized := strings.Join(segments, "_")
+	for _, word := range []string{"authorization", "password", "passwd", "secret", "credential", "bearer", "cookie", "api_key", "apikey", "token"} {
+		if strings.Contains(normalized, word) {
+			return true
+		}
+	}
+	// "auth" must be a whole word, so that names such as "Author" are kept.
+	return slices.Contains(segments, "auth")
 }
