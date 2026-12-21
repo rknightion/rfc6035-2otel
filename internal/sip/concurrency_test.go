@@ -43,7 +43,11 @@ func TestServeLimitsConcurrentHandlers(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	time.Sleep(200 * time.Millisecond)
+	deadline := time.Now().Add(5 * time.Second)
+	for running.Load() < 32 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond) // Allow any handler beyond the limit to start.
 	if got := running.Load(); got != 32 {
 		t.Errorf("handlers running = %d, want 32", got)
 	}
