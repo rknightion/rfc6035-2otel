@@ -198,13 +198,23 @@ type logicalLine struct {
 func foldLines(body string) []logicalLine {
 	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
 	result := make([]logicalLine, 0, len(lines))
+	// parts collects the current logical line so that it is joined only once.
+	var parts []string
+	join := func() {
+		if len(parts) > 1 {
+			result[len(result)-1].text = strings.Join(parts, " ")
+		}
+	}
 	for n, line := range lines {
 		if len(result) > 0 && (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) {
-			result[len(result)-1].text += " " + strings.TrimSpace(line)
+			parts = append(parts, strings.TrimSpace(line))
 		} else {
+			join()
+			parts = append(parts[:0], line)
 			result = append(result, logicalLine{text: line, line: n + 1})
 		}
 	}
+	join()
 	return result
 }
 func reportLine(line string) (string, string, bool) {
