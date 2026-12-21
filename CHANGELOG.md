@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.2](https://github.com/rknightion/rfc6035-2otel/compare/v0.2.1...v0.2.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* bound SIP listener work and tidy report field handling ([#362](https://github.com/rknightion/rfc6035-2otel/issues/362)) ([e3c5f10](https://github.com/rknightion/rfc6035-2otel/commit/e3c5f1037dd03d226863f8b210f77918dad7811e))
+* **deps:** build with Go 1.27.5 for GO-2026-7052/7051/7038 ([#301](https://github.com/rknightion/rfc6035-2otel/issues/301)) ([cb0c786](https://github.com/rknightion/rfc6035-2otel/commit/cb0c786783546f70a2e769ce5e9cc8447addb6b6))
+
 ## [0.2.1](https://github.com/rknightion/rfc6035-2otel/compare/v0.2.0...v0.2.1) (2026-11-30)
 
 
