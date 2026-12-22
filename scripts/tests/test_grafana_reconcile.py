@@ -374,6 +374,17 @@ class GitSyncProjectionTests(unittest.TestCase):
             ],
         )
 
+    def test_resource_items_accepts_a_list_and_a_single_named_resource(self) -> None:
+        gitsync = load_script("verify-gitsync.py")
+        dashboard = {"kind": "Dashboard", "metadata": {"name": "rfc6035-2otel"}}
+
+        self.assertEqual(gitsync.resource_items({"items": [dashboard]}), [dashboard])
+        # gcx prints one object, not a list, when it is asked for one resource by name.
+        self.assertEqual(gitsync.resource_items(dashboard), [dashboard])
+        for document in ({}, [], {"kind": "Dashboard"}, {"metadata": {}}):
+            with self.subTest(document=document), self.assertRaises(ValueError):
+                gitsync.resource_items(document)
+
     def test_repository_mismatches_requires_last_ref_to_reach_pushed_commit(self) -> None:
         gitsync = load_script("verify-gitsync.py")
 
