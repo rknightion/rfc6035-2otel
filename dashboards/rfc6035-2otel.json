@@ -417,7 +417,7 @@
                       "group": "",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "sum(increase(otel_sdk_exporter_log_exported_total{service_name=\"rfc6035-2otel\",error_type!=\"\",service_instance_id=~\"$site\"}[$__range]) or increase(otel_sdk_exporter_metric_data_point_exported_total{service_name=\"rfc6035-2otel\",error_type!=\"\",service_instance_id=~\"$site\"}[$__range]))",
+                        "expr": "sum((increase(otel_sdk_exporter_log_exported_total{error_type!=\"\",service_instance_id=~\"$site\"}[$__range]) or increase(otel_sdk_exporter_metric_data_point_exported_total{error_type!=\"\",service_instance_id=~\"$site\"}[$__range])) and on (job, service_instance_id) last_over_time(rfc6035_2otel_build_info[$__range]))",
                         "format": "time_series",
                         "instant": true,
                         "legendFormat": "",
@@ -1869,7 +1869,7 @@
                       "group": "",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "sum by (io_m7kni_exporter_collector_name, error_type) (rate(io_m7kni_exporter_collector_errors_total{service_instance_id=~\"$site\", service_name=\"rfc6035-2otel\"}[5m]))",
+                        "expr": "sum by (io_m7kni_exporter_collector_name, error_type) ((rate(io_m7kni_exporter_collector_errors_total{service_instance_id=~\"$site\"}[5m])) and on (job, service_instance_id) last_over_time(rfc6035_2otel_build_info[5m]))",
                         "format": "time_series",
                         "instant": false,
                         "legendFormat": "",
@@ -2101,7 +2101,7 @@
                       "group": "",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "histogram_quantile(0.95, sum by (le, io_m7kni_exporter_collector_name, error_type) (rate(io_m7kni_exporter_collector_duration_seconds_bucket{service_instance_id=~\"$site\", service_name=\"rfc6035-2otel\"}[5m])))",
+                        "expr": "histogram_quantile(0.95, sum by (le, io_m7kni_exporter_collector_name, error_type) ((rate(io_m7kni_exporter_collector_duration_seconds_bucket{service_instance_id=~\"$site\"}[5m])) and on (job, service_instance_id) last_over_time(rfc6035_2otel_build_info[5m])))",
                         "format": "time_series",
                         "instant": false,
                         "legendFormat": "",
@@ -2159,7 +2159,7 @@
                       "group": "",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "sum by (service_instance_id, otel_component_type) (increase(otel_sdk_exporter_log_exported_total{service_name=\"rfc6035-2otel\",error_type!=\"\",service_instance_id=~\"$site\"}[$__range]))",
+                        "expr": "sum by (service_instance_id, otel_component_type) ((increase(otel_sdk_exporter_log_exported_total{error_type!=\"\",service_instance_id=~\"$site\"}[$__range])) and on (job, service_instance_id) last_over_time(rfc6035_2otel_build_info[$__range]))",
                         "format": "time_series",
                         "instant": true,
                         "legendFormat": "",
@@ -2185,7 +2185,7 @@
                       "group": "",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "sum by (service_instance_id, otel_component_type) (increase(otel_sdk_exporter_metric_data_point_exported_total{service_name=\"rfc6035-2otel\",error_type!=\"\",service_instance_id=~\"$site\"}[$__range]))",
+                        "expr": "sum by (service_instance_id, otel_component_type) ((increase(otel_sdk_exporter_metric_data_point_exported_total{error_type!=\"\",service_instance_id=~\"$site\"}[$__range])) and on (job, service_instance_id) last_over_time(rfc6035_2otel_build_info[$__range]))",
                         "format": "time_series",
                         "instant": true,
                         "legendFormat": "",

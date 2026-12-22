@@ -28,7 +28,7 @@
             "type": "prometheus",
             "uid": "grafanacloud-prom"
           },
-          "expr": "sum by (service_instance_id, otel_component_type) (increase(otel_sdk_exporter_log_exported_total{service_name=\"rfc6035-2otel\",error_type!=\"\"}[15m]) or increase(otel_sdk_exporter_metric_data_point_exported_total{service_name=\"rfc6035-2otel\",error_type!=\"\"}[15m]))",
+          "expr": "sum by (service_instance_id, otel_component_type) ((increase(otel_sdk_exporter_log_exported_total{error_type!=\"\"}[15m]) or increase(otel_sdk_exporter_metric_data_point_exported_total{error_type!=\"\"}[15m])) and on (job, service_instance_id) last_over_time(rfc6035_2otel_build_info[15m]))",
           "instant": true,
           "range": false,
           "refId": "A"

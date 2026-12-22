@@ -36,8 +36,14 @@ translation, including counter `_total` and seconds suffixes.
 ## Shared exporter names
 
 The `io.m7kni.exporter.*` names come from the registry every exporter shares, and the
-`otel.sdk.exporter.*` names from the OpenTelemetry semantic conventions. Select
-`service_name="rfc6035-2otel"` when you query them, because other services report them too.
+`otel.sdk.exporter.*` names from the OpenTelemetry semantic conventions. Other services report
+them too, and `service.name` is configurable, so keep this collector's series by joining its
+build info, as the shipped dashboard and alert do:
+
+```promql
+rate(io_m7kni_exporter_collector_errors_total[5m])
+  and on (job, service_instance_id) last_over_time(rfc6035_2otel_build_info[5m])
+```
 
 The collector has one unit of collection, `reports`: handling one received report.
 `io.m7kni.exporter.collector.duration` records every collection and carries `error.type` only

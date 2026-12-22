@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from common import ROOT, catalog, dump_json, write_or_check
+from common import ROOT, catalog, dump_json, own_series, write_or_check
 from panels import PANEL_REGISTRY
 
 OUT = ROOT / "dashboards" / "rfc6035-2otel.json"
@@ -17,9 +17,7 @@ LOKI = "${ds_loki}"
 QUALITY_LABELS = "service_instance_id, rfc6035_sender_name, rfc6035_report_side"
 QUALITY_FILTER = 'service_instance_id=~"$site", rfc6035_sender_name=~"$sender"'
 TREND_WINDOW = "24h"
-# Other exporters report the shared names too, so queries on them select this service.
 SHARED_PREFIXES = ("io.m7kni.", "otel.sdk.")
-SERVICE_FILTER = 'service_name="rfc6035-2otel"'
 RAW_REPORTS_URL = (
     "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}"
     "&var-site=${__field.labels.service_instance_id}"
@@ -223,8 +221,6 @@ def quality_trend_mean(metric: str, extra_labels: str = "") -> str:
 
 def selection_filter(metric: dict) -> str:
     filters = ['service_instance_id=~"$site"']
-    if metric["name"].startswith(SHARED_PREFIXES):
-        filters.append(SERVICE_FILTER)
     if "rfc6035.sender.name" in metric["attributes"]:
         filters.append('rfc6035_sender_name=~"$sender"')
     return ", ".join(filters)
@@ -234,14 +230,15 @@ def metric_expr(metric: dict) -> str:
     name = metric["prometheus"]
     labels = ", ".join(prometheus_label(attribute) for attribute in metric["attributes"])
     selector = selection_filter(metric)
+
+    def rate(series: str) -> str:
+        expr = f"rate({series}{{{selector}}}[5m])"
+        return own_series(expr, "5m") if metric["name"].startswith(SHARED_PREFIXES) else expr
+
     if metric["kind"] == "histogram":
-        return f"histogram_quantile(0.95, sum by (le{', ' if labels else ''}{labels}) (rate({name}_bucket{{{selector}}}[5m])))"
+        return f"histogram_quantile(0.95, sum by (le{', ' if labels else ''}{labels}) ({rate(name + '_bucket')}))"
     if metric["kind"] == "counter":
-        return (
-            f"sum by ({labels}) (rate({name}{{{selector}}}[5m]))"
-            if labels
-            else f"sum(rate({name}{{{selector}}}[5m]))"
-        )
+        return f"sum by ({labels}) ({rate(name)})" if labels else f"sum({rate(name)})"
     return f"{name}{{{selector}}}"
 
 
@@ -285,7 +282,7 @@ def tab(title: str, rows: list[dict]) -> dict:
 def render() -> dict:
     metrics = metric_by_name(catalog()["metrics"])
     failed_logs, failed_points = (
-        f'increase({metrics[name]["prometheus"]}{{{SERVICE_FILTER},error_type!="",service_instance_id=~"$site"}}[$__range])'
+        f'increase({metrics[name]["prometheus"]}{{error_type!="",service_instance_id=~"$site"}}[$__range])'
         for name in (
             "otel.sdk.exporter.log.exported",
             "otel.sdk.exporter.metric_data_point.exported",
@@ -373,7 +370,7 @@ def render() -> dict:
                 [
                     panel_query(
                         PROMETHEUS,
-                        f"sum({failed_logs} or {failed_points})",
+                        f"sum({own_series(f'{failed_logs} or {failed_points}', '$__range')})",
                         instant=True,
                     )
                 ],
@@ -652,12 +649,12 @@ def render() -> dict:
                 [
                     panel_query(
                         PROMETHEUS,
-                        f"sum by (service_instance_id, otel_component_type) ({failed_logs})",
+                        f"sum by (service_instance_id, otel_component_type) ({own_series(failed_logs, '$__range')})",
                         instant=True,
                     ),
                     panel_query(
                         PROMETHEUS,
-                        f"sum by (service_instance_id, otel_component_type) ({failed_points})",
+                        f"sum by (service_instance_id, otel_component_type) ({own_series(failed_points, '$__range')})",
                         ref_id="B",
                         instant=True,
                     ),

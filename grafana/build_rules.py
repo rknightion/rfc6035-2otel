@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 
 import build_dashboard
-from common import ROOT, catalog, dump_json, write_or_check
+from common import ROOT, catalog, dump_json, own_series, write_or_check
 from panels import PANEL_REGISTRY
 
 OUT = ROOT / "alerts" / "grafana-managed"
@@ -166,15 +166,14 @@ def _query_for(alert: dict, names: dict[str, str]) -> str:
         )
     if alert["panel_key"] == "export-failures":
         failed_logs, failed_points = (
-            f'increase({names[name]}{{service_name="rfc6035-2otel",error_type!=""}}[15m])'
+            f'increase({names[name]}{{error_type!=""}}[15m])'
             for name in (
                 "otel.sdk.exporter.log.exported",
                 "otel.sdk.exporter.metric_data_point.exported",
             )
         )
-        return (
-            f"sum by (service_instance_id, otel_component_type) ({failed_logs} or {failed_points})"
-        )
+        failed = own_series(f"{failed_logs} or {failed_points}", "15m")
+        return f"sum by (service_instance_id, otel_component_type) ({failed})"
     if alert["panel_key"] == "unknown-sender-reports":
         return (
             f"sum by (service_instance_id, rfc6035_sender_name) "
