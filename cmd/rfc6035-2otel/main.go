@@ -103,7 +103,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_ = providers.Shutdown(context.Background())
 		return 1
 	}
-	providers.failures.Set(selfRecorder)
+	providers.outcomes.Set(selfRecorder)
 	exporter, err := otelexport.New(providers.metrics, providers.logs, cfg.SenderName)
 	if err != nil {
 		logger.Error("build report exporter", "error", err)
@@ -120,14 +120,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			started := time.Now()
 			report, parseErr := vqreport.Parse(publish.Body)
 			if parseErr != nil {
-				_ = selfRecorder.RecordParseError(handlerCtx, parseErrorType(parseErr))
+				_ = selfRecorder.RecordCollection(handlerCtx, time.Since(started), parseErrorType(parseErr))
 				logger.Warn("reject voice-quality report", "source", publish.RemoteAddr.String(), "sip_call_id", publish.CallID, "error", parseErr)
 				return
 			}
 			sender := cfg.SenderName(sourceAddress(publish.RemoteAddr))
 			_ = selfRecorder.RecordReport(handlerCtx, report.Dialect.String(), report.ReportType, sender)
 			exporter.Export(handlerCtx, exportReport(report, publish))
-			_ = selfRecorder.RecordProcessDuration(handlerCtx, report.Dialect.String(), time.Since(started))
+			_ = selfRecorder.RecordCollection(handlerCtx, time.Since(started), "")
 			logger.Info("export voice-quality report", "source", publish.RemoteAddr.String(), "call_id", report.CallID, "report_type", report.ReportType, "dialect", report.Dialect.String())
 		},
 	})
@@ -172,7 +172,7 @@ func newLogger(level string, writer io.Writer) (*slog.Logger, error) {
 type providers struct {
 	metrics  *sdkmetric.MeterProvider
 	logs     *sdklog.LoggerProvider
-	failures *exportFailureSink
+	outcomes *exportOutcomeSink
 }
 
 func newProviders(ctx context.Context, cfg config.Config) (*providers, error) {
@@ -224,9 +224,9 @@ func newProviders(ctx context.Context, cfg config.Config) (*providers, error) {
 		return nil, fmt.Errorf("unsupported OTLP protocol %q", cfg.OTLP.Protocol)
 	}
 
-	failures := &exportFailureSink{}
-	metricExporter = metricExporterWithFailures{Exporter: metricExporter, failures: failures}
-	logExporter = logExporterWithFailures{Exporter: logExporter, failures: failures}
+	outcomes := &exportOutcomeSink{}
+	metricExporter = metricExporterWithOutcomes{Exporter: metricExporter, protocol: cfg.OTLP.Protocol, outcomes: outcomes}
+	logExporter = logExporterWithOutcomes{Exporter: logExporter, protocol: cfg.OTLP.Protocol, outcomes: outcomes}
 
 	res, err := newResource(ctx, cfg)
 	if err != nil {
@@ -240,7 +240,7 @@ func newProviders(ctx context.Context, cfg config.Config) (*providers, error) {
 		sdklog.WithResource(res),
 		sdklog.WithProcessor(sdklog.NewBatchProcessor(logExporter)),
 	)
-	return &providers{metrics: metricProvider, logs: logProvider, failures: failures}, nil
+	return &providers{metrics: metricProvider, logs: logProvider, outcomes: outcomes}, nil
 }
 
 func newResource(ctx context.Context, cfg config.Config) (*resource.Resource, error) {
@@ -373,53 +373,72 @@ func sourcePort(address net.Addr) int {
 	return port
 }
 
-type exportFailureRecorder interface {
-	RecordExportFailure(context.Context, string) error
+type exportRecorder interface {
+	RecordExport(ctx context.Context, signal, protocol string, count int64, err error) error
 }
 
-type exportFailureSink struct {
+type exportOutcomeSink struct {
 	mu       sync.RWMutex
-	recorder exportFailureRecorder
+	recorder exportRecorder
 }
 
-func (s *exportFailureSink) Set(recorder exportFailureRecorder) {
+func (s *exportOutcomeSink) Set(recorder exportRecorder) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.recorder = recorder
 }
 
-func (s *exportFailureSink) Record(ctx context.Context, signal string) {
+func (s *exportOutcomeSink) Record(ctx context.Context, signal, protocol string, count int, err error) {
 	s.mu.RLock()
 	recorder := s.recorder
 	s.mu.RUnlock()
 	if recorder != nil {
-		_ = recorder.RecordExportFailure(ctx, signal)
+		_ = recorder.RecordExport(ctx, signal, protocol, int64(count), err)
 	}
 }
 
-type metricExporterWithFailures struct {
+type metricExporterWithOutcomes struct {
 	sdkmetric.Exporter
-	failures *exportFailureSink
+	protocol string
+	outcomes *exportOutcomeSink
 }
 
-func (e metricExporterWithFailures) Export(ctx context.Context, metrics *metricdata.ResourceMetrics) error {
+func (e metricExporterWithOutcomes) Export(ctx context.Context, metrics *metricdata.ResourceMetrics) error {
+	// Count first: the SDK may reuse metrics once Export returns.
+	points := dataPoints(metrics)
 	err := e.Exporter.Export(ctx, metrics)
-	if err != nil {
-		e.failures.Record(ctx, "metrics")
-	}
+	e.outcomes.Record(ctx, "metrics", e.protocol, points, err)
 	return err
 }
 
-type logExporterWithFailures struct {
-	sdklog.Exporter
-	failures *exportFailureSink
+// dataPoints counts the points of the aggregations this process's instruments use.
+func dataPoints(metrics *metricdata.ResourceMetrics) int {
+	count := 0
+	for _, scope := range metrics.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			switch data := m.Data.(type) {
+			case metricdata.Gauge[float64]:
+				count += len(data.DataPoints)
+			case metricdata.Sum[int64]:
+				count += len(data.DataPoints)
+			case metricdata.Histogram[float64]:
+				count += len(data.DataPoints)
+			}
+		}
+	}
+	return count
 }
 
-func (e logExporterWithFailures) Export(ctx context.Context, records []sdklog.Record) error {
+type logExporterWithOutcomes struct {
+	sdklog.Exporter
+	protocol string
+	outcomes *exportOutcomeSink
+}
+
+func (e logExporterWithOutcomes) Export(ctx context.Context, records []sdklog.Record) error {
+	count := len(records)
 	err := e.Exporter.Export(ctx, records)
-	if err != nil {
-		e.failures.Record(ctx, "logs")
-	}
+	e.outcomes.Record(ctx, "logs", e.protocol, count, err)
 	return err
 }
 

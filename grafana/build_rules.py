@@ -165,8 +165,16 @@ def _query_for(alert: dict, names: dict[str, str]) -> str:
             f"and on ({labels}) sum by ({labels}) (increase({reports}[15m])) > 0"
         )
     if alert["panel_key"] == "export-failures":
-        failures = names["rfc6035_2otel.export_failures"]
-        return f"sum by (service_instance_id, rfc6035_2otel_signal) (increase({failures}[15m]))"
+        failed_logs, failed_points = (
+            f'increase({names[name]}{{service_name="rfc6035-2otel",error_type!=""}}[15m])'
+            for name in (
+                "otel.sdk.exporter.log.exported",
+                "otel.sdk.exporter.metric_data_point.exported",
+            )
+        )
+        return (
+            f"sum by (service_instance_id, otel_component_type) ({failed_logs} or {failed_points})"
+        )
     if alert["panel_key"] == "unknown-sender-reports":
         return (
             f"sum by (service_instance_id, rfc6035_sender_name) "

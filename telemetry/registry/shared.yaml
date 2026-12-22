@@ -1,0 +1,11 @@
+# Metric names defined elsewhere, from the dependencies in manifest.yaml. The io.m7kni.exporter names
+# are the ones every exporter uses to report on itself, from the shared registry in rknightion/.github.
+# The otel.sdk.exporter names are OpenTelemetry semantic conventions for delivery to the backend.
+imports:
+  metrics:
+    - io.m7kni.exporter.collector.duration
+    - io.m7kni.exporter.collector.errors
+    - otel.sdk.exporter.log.exported
+    - otel.sdk.exporter.metric_data_point.exported
+  attribute_groups:
+    - registry.io.m7kni.exporter

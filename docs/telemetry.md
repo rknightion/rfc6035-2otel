@@ -13,6 +13,10 @@ attribute below is a bounded enum or a configured low-cardinality name, so each 
 
 | Metric | Instrument | Unit | Attributes | Description |
 | --- | --- | --- | --- | --- |
+| `io.m7kni.exporter.collector.duration` | histogram | `s` | `error.type`, `io.m7kni.exporter.collector.name` | Time one collection took, whether it succeeded or failed. |
+| `io.m7kni.exporter.collector.errors` | counter | `{error}` | `error.type`, `io.m7kni.exporter.collector.name` | Errors a collector met, including those that did not fail the whole collection. |
+| `otel.sdk.exporter.log.exported` | counter | `{log_record}` | `error.type`, `otel.component.name`, `otel.component.type`, `server.address`, `server.port` | The number of log records for which the export has finished, either successful or failed. |
+| `otel.sdk.exporter.metric_data_point.exported` | counter | `{data_point}` | `error.type`, `otel.component.name`, `otel.component.type`, `server.address`, `server.port` | The number of metric data points for which the export has finished, either successful or failed. |
 | `rfc6035.call.discard_rate` | histogram | `1` | `rfc6035.report.dialect`, `rfc6035.report.side`, `rfc6035.report.type`, `rfc6035.sender.name` | Jitter-buffer discard rate (JDR, exported as unit fraction) per completed call report. |
 | `rfc6035.call.jitter` | histogram | `s` | `rfc6035.jitter.kind`, `rfc6035.report.dialect`, `rfc6035.report.side`, `rfc6035.report.type`, `rfc6035.sender.name` | Interarrival or mean absolute jitter (IAJ or MAJ) per completed call report. |
 | `rfc6035.call.mos_cq` | histogram | `1` | `rfc6035.report.dialect`, `rfc6035.report.side`, `rfc6035.report.type`, `rfc6035.sender.name` | Conversational-quality Mean Opinion Score (MOS-CQ) per completed call report. |
@@ -26,9 +30,6 @@ attribute below is a bounded enum or a configured low-cardinality name, so each 
 | `rfc6035_2otel.datagrams` | counter | `{datagram}` | `rfc6035_2otel.datagram.outcome` | Incoming UDP datagrams by validation outcome. |
 | `rfc6035_2otel.dedupe_cache.usage` | updowncounter | `{entry}` |  | Current number of entries in the SIP deduplication cache. |
 | `rfc6035_2otel.duplicates` | counter | `{report}` | `rfc6035.sender.name` | Deduplicated SIP PUBLISH retransmissions by configured sender. |
-| `rfc6035_2otel.export_failures` | counter | `{failure}` | `rfc6035_2otel.signal` | Failed OTLP exports by signal pipeline. |
-| `rfc6035_2otel.parse_errors` | counter | `{error}` | `error.type` | Report parse errors by bounded error type. |
-| `rfc6035_2otel.report.process.duration` | histogram | `s` | `rfc6035.report.dialect` | Time spent parsing and exporting a voice-quality report. |
 | `rfc6035_2otel.reports` | counter | `{report}` | `rfc6035.report.dialect`, `rfc6035.report.type`, `rfc6035.sender.name` | Parsed voice-quality reports exported by dialect, type and sender. |
 | `rfc6035_2otel.responses` | counter | `{response}` | `rfc6035.response.status_code` | SIP responses sent by status code. |
 
@@ -52,6 +53,11 @@ Raw RFC 6035 voice-quality report received via SIP PUBLISH.
 
 
 ## Attributes
+
+### `io.m7kni.exporter.collector.name`
+
+Name of the collector, the unit inside the exporter that fetches one area.
+Type `string`, for example `devices`.
 
 ### `rfc6035.field`
 
@@ -137,12 +143,3 @@ Validation outcome of an incoming UDP datagram.
 | `accepted` | Valid SIP PUBLISH accepted for report processing. |
 | `rejected` | SIP request rejected with a non-200 status response. |
 | `malformed` | Truncated or syntactically invalid UDP datagram. |
-
-### `rfc6035_2otel.signal`
-
-OTLP signal pipeline whose export failed.
-
-| Value | Meaning |
-| --- | --- |
-| `metrics` | OTLP metric export pipeline. |
-| `logs` | OTLP log export pipeline. |

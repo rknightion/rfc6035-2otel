@@ -6,6 +6,9 @@ package semconv
 
 import "go.opentelemetry.io/otel/attribute"
 
+// IoM7kniExporterCollectorNameKey is io.m7kni.exporter.collector.name: Name of the collector, the unit inside the exporter that fetches one area.
+const IoM7kniExporterCollectorNameKey = attribute.Key("io.m7kni.exporter.collector.name")
+
 // FieldKey is rfc6035.field: Normalised parsed report field emitted on logs (rfc6035.field.<normalized>, and .original_key when normalised; credential-like keys excluded).
 const FieldKey = attribute.Key("rfc6035.field")
 
@@ -97,15 +100,4 @@ var (
 	Rfc60352otelDatagramOutcomeRejected = Rfc60352otelDatagramOutcomeKey.String("rejected")
 	// Rfc60352otelDatagramOutcomeMalformed is the value "malformed": Truncated or syntactically invalid UDP datagram.
 	Rfc60352otelDatagramOutcomeMalformed = Rfc60352otelDatagramOutcomeKey.String("malformed")
-)
-
-// Rfc60352otelSignalKey is rfc6035_2otel.signal: OTLP signal pipeline whose export failed.
-const Rfc60352otelSignalKey = attribute.Key("rfc6035_2otel.signal")
-
-// Values of rfc6035_2otel.signal.
-var (
-	// Rfc60352otelSignalMetrics is the value "metrics": OTLP metric export pipeline.
-	Rfc60352otelSignalMetrics = Rfc60352otelSignalKey.String("metrics")
-	// Rfc60352otelSignalLogs is the value "logs": OTLP log export pipeline.
-	Rfc60352otelSignalLogs = Rfc60352otelSignalKey.String("logs")
 )

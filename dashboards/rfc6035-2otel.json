@@ -417,7 +417,7 @@
                       "group": "",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "sum(increase(rfc6035_2otel_export_failures_total{service_instance_id=~\"$site\"}[$__range]))",
+                        "expr": "sum(increase(otel_sdk_exporter_log_exported_total{service_name=\"rfc6035-2otel\",error_type!=\"\",service_instance_id=~\"$site\"}[$__range]) or increase(otel_sdk_exporter_metric_data_point_exported_total{service_name=\"rfc6035-2otel\",error_type!=\"\",service_instance_id=~\"$site\"}[$__range]))",
                         "format": "time_series",
                         "instant": true,
                         "legendFormat": "",
@@ -1869,7 +1869,7 @@
                       "group": "",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "sum by (error_type) (rate(rfc6035_2otel_parse_errors_total{service_instance_id=~\"$site\"}[5m]))",
+                        "expr": "sum by (io_m7kni_exporter_collector_name, error_type) (rate(io_m7kni_exporter_collector_errors_total{service_instance_id=~\"$site\", service_name=\"rfc6035-2otel\"}[5m]))",
                         "format": "time_series",
                         "instant": false,
                         "legendFormat": "",
@@ -1889,7 +1889,7 @@
           "description": "",
           "id": 504,
           "links": [],
-          "title": "parse errors by error type",
+          "title": "collector errors by error type",
           "vizConfig": {
             "group": "timeseries",
             "kind": "VizConfig",
@@ -2101,7 +2101,7 @@
                       "group": "",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "histogram_quantile(0.95, sum by (le, rfc6035_report_dialect) (rate(rfc6035_2otel_report_process_duration_seconds_bucket{service_instance_id=~\"$site\"}[5m])))",
+                        "expr": "histogram_quantile(0.95, sum by (le, io_m7kni_exporter_collector_name, error_type) (rate(io_m7kni_exporter_collector_duration_seconds_bucket{service_instance_id=~\"$site\", service_name=\"rfc6035-2otel\"}[5m])))",
                         "format": "time_series",
                         "instant": false,
                         "legendFormat": "",
@@ -2121,7 +2121,7 @@
           "description": "",
           "id": 508,
           "links": [],
-          "title": "report processing duration p95",
+          "title": "report collection duration p95",
           "vizConfig": {
             "group": "timeseries",
             "kind": "VizConfig",
@@ -2159,7 +2159,7 @@
                       "group": "",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "sum by (service_instance_id, rfc6035_2otel_signal) (increase(rfc6035_2otel_export_failures_total{service_instance_id=~\"$site\"}[$__range]))",
+                        "expr": "sum by (service_instance_id, otel_component_type) (increase(otel_sdk_exporter_log_exported_total{service_name=\"rfc6035-2otel\",error_type!=\"\",service_instance_id=~\"$site\"}[$__range]))",
                         "format": "time_series",
                         "instant": true,
                         "legendFormat": "",
@@ -2169,6 +2169,32 @@
                       "version": "v0"
                     },
                     "refId": "A"
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "datasource": {
+                      "uid": "${ds_prometheus}"
+                    },
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "${ds_prometheus}"
+                      },
+                      "group": "",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "sum by (service_instance_id, otel_component_type) (increase(otel_sdk_exporter_metric_data_point_exported_total{service_name=\"rfc6035-2otel\",error_type!=\"\",service_instance_id=~\"$site\"}[$__range]))",
+                        "format": "time_series",
+                        "instant": true,
+                        "legendFormat": "",
+                        "range": false,
+                        "refId": "B"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "B"
                   }
                 }
               ],

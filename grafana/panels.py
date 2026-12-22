@@ -52,11 +52,11 @@ PANEL_REGISTRY = _validated_registry(
         ("build-info", 501, "build info", "Collector"),
         ("datagrams", 502, "datagrams by outcome", "Collector"),
         ("reports", 503, "reports by dialect, type, and sender", "Collector"),
-        ("parse-errors", 504, "parse errors by error type", "Collector"),
+        ("collector-errors", 504, "collector errors by error type", "Collector"),
         ("duplicates", 505, "duplicates by sender", "Collector"),
         ("responses", 506, "SIP responses by status", "Collector"),
         ("dedupe-cache-usage", 507, "dedupe cache usage", "Collector"),
-        ("processing-duration", 508, "report processing duration p95", "Collector"),
+        ("collection-duration", 508, "report collection duration p95", "Collector"),
         ("collector-export-failures", 509, "export failures by signal", "Collector"),
     ]
 )

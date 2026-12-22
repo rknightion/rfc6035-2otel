@@ -282,7 +282,7 @@ class GeneratedArtefactTests(unittest.TestCase):
             r"sum by \(service_instance_id, rfc6035_sender_name\) \(increase\(rfc6035_2otel_reports_total\[15m\]\)\) > 0",
         )
         self.assertIn(
-            "sum by (service_instance_id, rfc6035_2otel_signal)",
+            "sum by (service_instance_id, otel_component_type)",
             expressions["rfc6035-2otel-export-failures.json"],
         )
         self.assertIn("[15m]", expressions["rfc6035-2otel-export-failures.json"])

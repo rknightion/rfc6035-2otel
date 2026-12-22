@@ -17,6 +17,9 @@ LOKI = "${ds_loki}"
 QUALITY_LABELS = "service_instance_id, rfc6035_sender_name, rfc6035_report_side"
 QUALITY_FILTER = 'service_instance_id=~"$site", rfc6035_sender_name=~"$sender"'
 TREND_WINDOW = "24h"
+# Other exporters report the shared names too, so queries on them select this service.
+SHARED_PREFIXES = ("io.m7kni.", "otel.sdk.")
+SERVICE_FILTER = 'service_name="rfc6035-2otel"'
 RAW_REPORTS_URL = (
     "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}"
     "&var-site=${__field.labels.service_instance_id}"
@@ -220,6 +223,8 @@ def quality_trend_mean(metric: str, extra_labels: str = "") -> str:
 
 def selection_filter(metric: dict) -> str:
     filters = ['service_instance_id=~"$site"']
+    if metric["name"].startswith(SHARED_PREFIXES):
+        filters.append(SERVICE_FILTER)
     if "rfc6035.sender.name" in metric["attributes"]:
         filters.append('rfc6035_sender_name=~"$sender"')
     return ", ".join(filters)
@@ -279,6 +284,13 @@ def tab(title: str, rows: list[dict]) -> dict:
 
 def render() -> dict:
     metrics = metric_by_name(catalog()["metrics"])
+    failed_logs, failed_points = (
+        f'increase({metrics[name]["prometheus"]}{{{SERVICE_FILTER},error_type!="",service_instance_id=~"$site"}}[$__range])'
+        for name in (
+            "otel.sdk.exporter.log.exported",
+            "otel.sdk.exporter.metric_data_point.exported",
+        )
+    )
     elements = dict(
         [
             panel(
@@ -361,7 +373,7 @@ def render() -> dict:
                 [
                     panel_query(
                         PROMETHEUS,
-                        f'sum(increase({metrics["rfc6035_2otel.export_failures"]["prometheus"]}{{service_instance_id=~"$site"}}[$__range]))',
+                        f"sum({failed_logs} or {failed_points})",
                         instant=True,
                     )
                 ],
@@ -604,8 +616,12 @@ def render() -> dict:
                 unit="ops",
             ),
             panel(
-                "parse-errors",
-                [panel_query(PROMETHEUS, metric_expr(metrics["rfc6035_2otel.parse_errors"]))],
+                "collector-errors",
+                [
+                    panel_query(
+                        PROMETHEUS, metric_expr(metrics["io.m7kni.exporter.collector.errors"])
+                    )
+                ],
                 unit="ops",
             ),
             panel(
@@ -623,10 +639,10 @@ def render() -> dict:
                 [panel_query(PROMETHEUS, metric_expr(metrics["rfc6035_2otel.dedupe_cache.usage"]))],
             ),
             panel(
-                "processing-duration",
+                "collection-duration",
                 [
                     panel_query(
-                        PROMETHEUS, metric_expr(metrics["rfc6035_2otel.report.process.duration"])
+                        PROMETHEUS, metric_expr(metrics["io.m7kni.exporter.collector.duration"])
                     )
                 ],
                 unit="s",
@@ -636,9 +652,15 @@ def render() -> dict:
                 [
                     panel_query(
                         PROMETHEUS,
-                        f'sum by (service_instance_id, rfc6035_2otel_signal) (increase({metrics["rfc6035_2otel.export_failures"]["prometheus"]}{{service_instance_id=~"$site"}}[$__range]))',
+                        f"sum by (service_instance_id, otel_component_type) ({failed_logs})",
                         instant=True,
-                    )
+                    ),
+                    panel_query(
+                        PROMETHEUS,
+                        f"sum by (service_instance_id, otel_component_type) ({failed_points})",
+                        ref_id="B",
+                        instant=True,
+                    ),
                 ],
                 viz="bargauge",
                 unit="short",

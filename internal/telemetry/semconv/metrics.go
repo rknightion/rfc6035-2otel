@@ -2,6 +2,38 @@
 
 package semconv
 
+// IoM7kniExporterCollectorDuration is the histogram io.m7kni.exporter.collector.duration: Time one collection took, whether it succeeded or failed.
+// Attributes: error.type, io.m7kni.exporter.collector.name.
+const (
+	IoM7kniExporterCollectorDurationName        = "io.m7kni.exporter.collector.duration"
+	IoM7kniExporterCollectorDurationUnit        = "s"
+	IoM7kniExporterCollectorDurationDescription = "Time one collection took, whether it succeeded or failed."
+)
+
+// IoM7kniExporterCollectorErrors is the counter io.m7kni.exporter.collector.errors: Errors a collector met, including those that did not fail the whole collection.
+// Attributes: error.type, io.m7kni.exporter.collector.name.
+const (
+	IoM7kniExporterCollectorErrorsName        = "io.m7kni.exporter.collector.errors"
+	IoM7kniExporterCollectorErrorsUnit        = "{error}"
+	IoM7kniExporterCollectorErrorsDescription = "Errors a collector met, including those that did not fail the whole collection."
+)
+
+// OtelSdkExporterLogExported is the counter otel.sdk.exporter.log.exported: The number of log records for which the export has finished, either successful or failed.
+// Attributes: error.type, otel.component.name, otel.component.type, server.address, server.port.
+const (
+	OtelSdkExporterLogExportedName        = "otel.sdk.exporter.log.exported"
+	OtelSdkExporterLogExportedUnit        = "{log_record}"
+	OtelSdkExporterLogExportedDescription = "The number of log records for which the export has finished, either successful or failed."
+)
+
+// OtelSdkExporterMetricDataPointExported is the counter otel.sdk.exporter.metric_data_point.exported: The number of metric data points for which the export has finished, either successful or failed.
+// Attributes: error.type, otel.component.name, otel.component.type, server.address, server.port.
+const (
+	OtelSdkExporterMetricDataPointExportedName        = "otel.sdk.exporter.metric_data_point.exported"
+	OtelSdkExporterMetricDataPointExportedUnit        = "{data_point}"
+	OtelSdkExporterMetricDataPointExportedDescription = "The number of metric data points for which the export has finished, either successful or failed."
+)
+
 // CallDiscardRate is the histogram rfc6035.call.discard_rate: Jitter-buffer discard rate (JDR, exported as unit fraction) per completed call report.
 // Attributes: rfc6035.report.dialect, rfc6035.report.side, rfc6035.report.type, rfc6035.sender.name.
 const (
@@ -103,30 +135,6 @@ const (
 	Rfc60352otelDuplicatesName        = "rfc6035_2otel.duplicates"
 	Rfc60352otelDuplicatesUnit        = "{report}"
 	Rfc60352otelDuplicatesDescription = "Deduplicated SIP PUBLISH retransmissions by configured sender."
-)
-
-// Rfc60352otelExportFailures is the counter rfc6035_2otel.export_failures: Failed OTLP exports by signal pipeline.
-// Attributes: rfc6035_2otel.signal.
-const (
-	Rfc60352otelExportFailuresName        = "rfc6035_2otel.export_failures"
-	Rfc60352otelExportFailuresUnit        = "{failure}"
-	Rfc60352otelExportFailuresDescription = "Failed OTLP exports by signal pipeline."
-)
-
-// Rfc60352otelParseErrors is the counter rfc6035_2otel.parse_errors: Report parse errors by bounded error type.
-// Attributes: error.type.
-const (
-	Rfc60352otelParseErrorsName        = "rfc6035_2otel.parse_errors"
-	Rfc60352otelParseErrorsUnit        = "{error}"
-	Rfc60352otelParseErrorsDescription = "Report parse errors by bounded error type."
-)
-
-// Rfc60352otelReportProcessDuration is the histogram rfc6035_2otel.report.process.duration: Time spent parsing and exporting a voice-quality report.
-// Attributes: rfc6035.report.dialect.
-const (
-	Rfc60352otelReportProcessDurationName        = "rfc6035_2otel.report.process.duration"
-	Rfc60352otelReportProcessDurationUnit        = "s"
-	Rfc60352otelReportProcessDurationDescription = "Time spent parsing and exporting a voice-quality report."
 )
 
 // Rfc60352otelReports is the counter rfc6035_2otel.reports: Parsed voice-quality reports exported by dialect, type and sender.

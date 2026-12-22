@@ -2,6 +2,7 @@ package selfobs
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -30,7 +31,7 @@ func TestRecorderEmitsExactSignalCatalog(t *testing.T) {
 	if err := recorder.RecordReport(ctx, "STANDARD", "VQSessionReport", "deskie"); err != nil {
 		t.Fatal(err)
 	}
-	if err := recorder.RecordParseError(ctx, "unrecognized_dialect"); err != nil {
+	if err := recorder.RecordCollection(ctx, time.Second, "unrecognized_dialect"); err != nil {
 		t.Fatal(err)
 	}
 	if err := recorder.RecordDuplicate(ctx, "extra"); err != nil {
@@ -42,22 +43,19 @@ func TestRecorderEmitsExactSignalCatalog(t *testing.T) {
 		}
 	}
 	for _, signal := range []string{"metrics", "logs"} {
-		if err := recorder.RecordExportFailure(ctx, signal); err != nil {
+		if err := recorder.RecordExport(ctx, signal, "http", 3, errors.New("refused")); err != nil {
 			t.Fatal(err)
 		}
 	}
 	recorder.RecordDedupeCacheChange(ctx, 1)
-	if err := recorder.RecordProcessDuration(ctx, "prestandard", time.Second); err != nil {
-		t.Fatal(err)
-	}
 
 	var collected metricdata.ResourceMetrics
 	if err := reader.Collect(ctx, &collected); err != nil {
 		t.Fatal(err)
 	}
 	metrics := selfobsMetrics(collected)
-	if len(metrics) != 9 {
-		t.Fatalf("signals = %d, want 9: %#v", len(metrics), metrics)
+	if len(metrics) != 10 {
+		t.Fatalf("signals = %d, want 10: %#v", len(metrics), metrics)
 	}
 	assertAllAttributeKeys(t, metrics)
 	// The Prometheus compatibility translation appends _ratio to observable
@@ -70,12 +68,13 @@ func TestRecorderEmitsExactSignalCatalog(t *testing.T) {
 	}, 1)
 	assertSum(t, metrics, "rfc6035_2otel.datagrams", "{datagram}", true, map[string]string{"rfc6035_2otel.datagram.outcome": "accepted"})
 	assertSum(t, metrics, "rfc6035_2otel.reports", "{report}", true, map[string]string{"rfc6035.report.dialect": "standard", "rfc6035.report.type": "VQSessionReport", "rfc6035.sender.name": "deskie"})
-	assertSum(t, metrics, "rfc6035_2otel.parse_errors", "{error}", true, map[string]string{"error.type": "unrecognized_dialect"})
+	assertSum(t, metrics, "io.m7kni.exporter.collector.errors", "{error}", true, map[string]string{"io.m7kni.exporter.collector.name": "reports", "error.type": "unrecognized_dialect"})
 	assertSum(t, metrics, "rfc6035_2otel.duplicates", "{report}", true, map[string]string{"rfc6035.sender.name": "extra"})
 	assertSum(t, metrics, "rfc6035_2otel.responses", "{response}", true, map[string]string{"rfc6035.response.status_code": "200"})
-	assertSum(t, metrics, "rfc6035_2otel.export_failures", "{failure}", true, map[string]string{"rfc6035_2otel.signal": "metrics"})
+	assertSum(t, metrics, "otel.sdk.exporter.log.exported", "{log_record}", true, map[string]string{"otel.component.type": "otlp_http_log_exporter", "otel.component.name": "otlp_http_log_exporter/0", "error.type": "*errors.errorString"})
+	assertSum(t, metrics, "otel.sdk.exporter.metric_data_point.exported", "{data_point}", true, map[string]string{"otel.component.type": "otlp_http_metric_exporter", "otel.component.name": "otlp_http_metric_exporter/0", "error.type": "*errors.errorString"})
 	assertSum(t, metrics, "rfc6035_2otel.dedupe_cache.usage", "{entry}", false, map[string]string{})
-	assertHistogram(t, metrics, "rfc6035_2otel.report.process.duration", "s", map[string]string{"rfc6035.report.dialect": "prestandard"})
+	assertHistogram(t, metrics, "io.m7kni.exporter.collector.duration", "s", map[string]string{"io.m7kni.exporter.collector.name": "reports", "error.type": "unrecognized_dialect"})
 }
 
 func TestRecorderRejectsMissingAndUnboundedInput(t *testing.T) {
@@ -99,12 +98,13 @@ func TestRecorderRejectsMissingAndUnboundedInput(t *testing.T) {
 		func() error { return recorder.RecordReport(ctx, "", "VQSessionReport", "deskie") },
 		func() error { return recorder.RecordReport(ctx, "standard", "", "deskie") },
 		func() error { return recorder.RecordReport(ctx, "standard", "VQSessionReport", "192.0.2.1") },
-		func() error { return recorder.RecordParseError(ctx, "") },
-		func() error { return recorder.RecordParseError(ctx, "future") },
+		func() error { return recorder.RecordCollection(ctx, time.Second, "future") },
+		func() error { return recorder.RecordCollection(ctx, -time.Second, "") },
 		func() error { return recorder.RecordDuplicate(ctx, "") },
 		func() error { return recorder.RecordResponse(ctx, 500) },
-		func() error { return recorder.RecordExportFailure(ctx, "traces") },
-		func() error { return recorder.RecordProcessDuration(ctx, "", time.Second) },
+		func() error { return recorder.RecordExport(ctx, "traces", "http", 1, nil) },
+		func() error { return recorder.RecordExport(ctx, "logs", "kafka", 1, nil) },
+		func() error { return recorder.RecordExport(ctx, "logs", "http", -1, nil) },
 	} {
 		if err := call(); err == nil {
 			t.Error("invalid input accepted")
@@ -211,15 +211,16 @@ func attrsMatch(got attribute.Set, want map[string]string) bool {
 func assertAllAttributeKeys(t *testing.T, metrics map[string]metricdata.Metrics) {
 	t.Helper()
 	want := map[string]map[string]bool{
-		"rfc6035_2otel.build_info":              {"service.version": true, "vcs.ref.head.revision": true, "rfc6035_2otel.build.date": true, "rfc6035_2otel.build.go_version": true},
-		"rfc6035_2otel.datagrams":               {"rfc6035_2otel.datagram.outcome": true},
-		"rfc6035_2otel.reports":                 {"rfc6035.report.dialect": true, "rfc6035.report.type": true, "rfc6035.sender.name": true},
-		"rfc6035_2otel.parse_errors":            {"error.type": true},
-		"rfc6035_2otel.duplicates":              {"rfc6035.sender.name": true},
-		"rfc6035_2otel.responses":               {"rfc6035.response.status_code": true},
-		"rfc6035_2otel.export_failures":         {"rfc6035_2otel.signal": true},
-		"rfc6035_2otel.dedupe_cache.usage":      {},
-		"rfc6035_2otel.report.process.duration": {"rfc6035.report.dialect": true},
+		"rfc6035_2otel.build_info":                     {"service.version": true, "vcs.ref.head.revision": true, "rfc6035_2otel.build.date": true, "rfc6035_2otel.build.go_version": true},
+		"rfc6035_2otel.datagrams":                      {"rfc6035_2otel.datagram.outcome": true},
+		"rfc6035_2otel.reports":                        {"rfc6035.report.dialect": true, "rfc6035.report.type": true, "rfc6035.sender.name": true},
+		"io.m7kni.exporter.collector.errors":           {"io.m7kni.exporter.collector.name": true, "error.type": true},
+		"rfc6035_2otel.duplicates":                     {"rfc6035.sender.name": true},
+		"rfc6035_2otel.responses":                      {"rfc6035.response.status_code": true},
+		"otel.sdk.exporter.log.exported":               {"otel.component.type": true, "otel.component.name": true, "error.type": true},
+		"otel.sdk.exporter.metric_data_point.exported": {"otel.component.type": true, "otel.component.name": true, "error.type": true},
+		"rfc6035_2otel.dedupe_cache.usage":             {},
+		"io.m7kni.exporter.collector.duration":         {"io.m7kni.exporter.collector.name": true, "error.type": true},
 	}
 	for name, metric := range metrics {
 		var points []attribute.Set
