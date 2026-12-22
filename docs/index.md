@@ -18,7 +18,7 @@ The service emits two intentionally different shapes:
 - `rfc6035.call.*` histograms hold present voice-quality measurements. They use only
   bounded attributes: report dialect, report type, configured sender name, side, and
   jitter kind where relevant.
-- Every accepted report also creates one native OTLP log, `rfc6035.report.received`.
+- Every successfully parsed report also creates one native OTLP log, `rfc6035.report.received`.
   The body retains the raw report and its attributes retain the call ID, sender network
   endpoint, and parsed fields. These fields are not metric dimensions.
 

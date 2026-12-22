@@ -7,7 +7,7 @@ Check UDP reachability first. The listener accepts only SIP `PUBLISH` with
 
 | SIP response | Meaning |
 | --- | --- |
-| `200 OK` | Accepted; response includes `SIP-ETag` and a granted `Expires` value. |
+| `200 OK` | SIP request accepted; response includes `SIP-ETag` and a granted `Expires` value. |
 | `405 Method Not Allowed` | The request method was not `PUBLISH`. |
 | `415 Unsupported Media Type` | The content type was not `application/vq-rtcpxr`. |
 | `489 Bad Event` | The event package was not `vq-rtcpxr`. |
@@ -15,6 +15,10 @@ Check UDP reachability first. The listener accepts only SIP `PUBLISH` with
 Use the built-in `--healthcheck <listener-host>:5060` probe from the listener host. It
 intentionally expects `405`, so exit status zero verifies a live UDP listener and
 response path rather than a successful report upload.
+
+A `200 OK` does not confirm that the report body was parsed or exported. If telemetry
+is missing, check for `reject voice-quality report` in the application log and inspect
+`rfc6035_2otel.parse_errors`. Correct an invalid report at the sender.
 
 ## Accepted reports appear only once
 

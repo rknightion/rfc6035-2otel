@@ -78,7 +78,7 @@ senders, its maximum metric cardinality is `n + 1`: every unmatched address coll
 to `unknown`. A call ID, SIP URI, source address, source port, and parsed field values
 never become metric attributes.
 
-Each accepted report emits one native OTLP log with event name
+Each successfully parsed report emits one native OTLP log with event name
 `rfc6035.report.received`, severity `INFO`, and the raw report as its body. Its stable
 attributes are `rfc6035.report.call_id`, `rfc6035.report.dialect`,
 `rfc6035.report.type`, `rfc6035.sender.name`, `client.address`, `client.port`,

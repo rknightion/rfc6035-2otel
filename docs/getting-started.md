@@ -8,9 +8,10 @@ workdir=$(mktemp -d)
 cp config.example.yaml "$workdir/config.yaml"
 ```
 
-Set `otlp.endpoint` to the base endpoint of a collector or backend, then retain only
-the sender addresses that are allowed to report. Sender names are stable metric values;
-they must be a small, explicit registry.
+Set `otlp.endpoint` in `"$workdir/config.yaml"` to the base endpoint of a collector or
+backend, then configure the sender addresses you want to name. Sender names are stable
+metric values; they must be a small, explicit registry. The registry does not restrict
+which senders can report. See [Security](security.md) for network access controls.
 
 ## Run a local binary
 
@@ -21,7 +22,12 @@ just build
 ./bin/rfc6035-2otel --version
 ```
 
-Start the binary with `--config config.yaml` after setting a reachable OTLP endpoint.
+Start the binary after setting a reachable OTLP endpoint:
+
+```sh
+./bin/rfc6035-2otel --config "$workdir/config.yaml"
+```
+
 The process binds `0.0.0.0:5060` by default. A clean shutdown on `SIGINT` or `SIGTERM`
 flushes its OTLP providers.
 

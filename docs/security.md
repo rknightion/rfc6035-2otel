@@ -24,7 +24,7 @@ all local interfaces, whereas a private interface address limits exposure.
 
 ## Telemetry sensitivity
 
-Every accepted report produces an OTLP log with its raw report body. Log attributes can
+Every successfully parsed report produces an OTLP log with its raw report body. Log attributes can
 include call IDs, SIP identities, source address and port, codec details, and unrecognized
 vendor fields. Treat the OTLP destination as a trusted data sink and limit read access
 there accordingly.
