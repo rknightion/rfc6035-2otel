@@ -71,7 +71,7 @@ jobs:
       - name: Copy the generated dashboard into place
         run: |
           set -euo pipefail
-          cp dashboards/rfc6035-2otel.json gitsync/networking/rfc6035-2otel.json
+          cp dashboards/rfc6035-2otel.json gitsync/grafana/networking/rfc6035-2otel.json
 
       - name: Commit and push
         id: push
@@ -82,7 +82,7 @@ jobs:
           set -euo pipefail
           trap 'git remote set-url origin https://github.com/m7kni/gc-gitsync-m7kni.git' EXIT
           git remote set-url origin "https://x-access-token:${GITSYNC_TOKEN}@github.com/m7kni/gc-gitsync-m7kni.git"
-          git add networking/rfc6035-2otel.json
+          git add grafana/networking/rfc6035-2otel.json
           if git diff --cached --quiet; then
             echo "dashboard already matches the stack source"
           else
@@ -102,7 +102,7 @@ jobs:
             done
           fi
           echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "blob=$(git rev-parse HEAD:networking/rfc6035-2otel.json)" >> "$GITHUB_OUTPUT"
+          echo "blob=$(git rev-parse HEAD:grafana/networking/rfc6035-2otel.json)" >> "$GITHUB_OUTPUT"
 
       - name: Install gcx
         run: |
