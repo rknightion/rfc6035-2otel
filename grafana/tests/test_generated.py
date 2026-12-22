@@ -296,6 +296,25 @@ class GeneratedArtefactTests(unittest.TestCase):
         )
         self.assertIn("[1h]", expressions["rfc6035-2otel-unknown-sender-reports.json"])
 
+    def test_shared_metric_queries_do_not_depend_on_the_service_name(self):
+        # service.name is configurable, and other exporters report the same names, so
+        # these queries select this collector by joining its own build info.
+        expressions = [
+            json.loads(resource)["spec"]["expressions"]["A"]["model"]["expr"]
+            for resource in build_rules.render().values()
+        ]
+        for element in build_dashboard.render()["spec"]["elements"].values():
+            for query in element["spec"].get("data", {}).get("spec", {}).get("queries", []):
+                expressions.append(query["spec"]["query"]["spec"]["expr"])
+        shared = [e for e in expressions if "io_m7kni_" in e or "otel_sdk_" in e]
+        self.assertEqual(len(shared), 6)
+        for expression in shared:
+            self.assertNotIn("service_name", expression)
+            self.assertIn(
+                "and on (job, service_instance_id) last_over_time(rfc6035_2otel_build_info[",
+                expression,
+            )
+
     def test_alert_generation_rejects_invalid_panel_registry_bindings(self):
         with (
             patch.object(build_rules, "PANEL_REGISTRY", {}),
