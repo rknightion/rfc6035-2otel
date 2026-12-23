@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from grafana_gcx import RULE_COLLECTIONS, folder_uid, gcx_command, list_rules
+from grafana_gcx import RULE_COLLECTIONS, gcx_command, list_rules, rules_in_folder
 
 
 def stale_resource_names(
@@ -22,18 +22,11 @@ def stale_resource_names(
     if not expected_resources:
         raise ValueError("expected rule names must not be empty")
 
-    stale: list[tuple[str, str]] = []
-    for resource in resources:
-        kind = resource.get("kind")
-        name = resource.get("metadata", {}).get("name")
-        if (
-            kind in RULE_COLLECTIONS
-            and isinstance(name, str)
-            and folder_uid(resource) == target_folder_uid
-            and (kind, name) not in expected_resources
-        ):
-            stale.append((kind, name))
-    return sorted(stale)
+    return sorted(
+        identity
+        for identity, _ in rules_in_folder(resources, target_folder_uid)
+        if identity not in expected_resources
+    )
 
 
 def expected_rule_resources(path: Path) -> set[tuple[str, str]]:
