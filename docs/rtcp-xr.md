@@ -1,3 +1,9 @@
+---
+kind: design
+reader: contributor
+design_status: proposed
+---
+
 # RFC 3611 RTCP-XR boundary
 
 Binary RFC 3611 RTCP-XR belongs in a future sibling receiver,
@@ -5,6 +11,9 @@ Binary RFC 3611 RTCP-XR belongs in a future sibling receiver,
 `PUBLISH` collector for RFC 6035 report bodies. Combining it with media-plane packet
 capture would blur deployment, security, and cardinality boundaries and make a
 successful RFC 6035 deployment depend on access to RTP traffic.
+
+This page records a design for a receiver that does not exist yet. For what this collector
+accepts today, see [Compatibility](compatibility.md).
 
 ## Intended receiver boundary
 

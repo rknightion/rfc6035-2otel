@@ -1,3 +1,8 @@
+---
+kind: guide
+reader: operator
+---
+
 # Troubleshooting
 
 ## The endpoint retries or reports no successful publish
@@ -42,7 +47,11 @@ thresholds. See [Signals](signals.md).
 Verify `otlp.endpoint`, protocol, TLS expectation, and headers. HTTP endpoints receive
 `/v1/metrics` and `/v1/logs`; gRPC accepts only host:port or an HTTP(S) URL without a
 path. The process records `otel.sdk.exporter.log.exported` and
-`otel.sdk.exporter.metric_data_point.exported` with `error.type` when an export fails. A successful health check does not test OTLP delivery.
+`otel.sdk.exporter.metric_data_point.exported` with `error.type` when an export fails.
+These counters need a working metrics export to reach the backend, so check the
+application log for `OpenTelemetry SDK error` if metrics delivery is failing. A
+successful health check does not test OTLP delivery. See [Signals](signals.md) for
+counter semantics.
 
 ## An expected sender label is `unknown`
 

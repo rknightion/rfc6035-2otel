@@ -1,3 +1,8 @@
+---
+kind: reference
+reader: operator
+---
+
 # Configuration
 
 Configuration precedence is built-in defaults, optional YAML supplied by `--config`,

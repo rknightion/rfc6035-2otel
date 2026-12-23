@@ -26,6 +26,12 @@ Reference = [
 Operations = [
   { Security = "security.md" },
   { Troubleshooting = "troubleshooting.md" },
+  { Compatibility = "compatibility.md" },
+]
+
+[[site.nav]]
+"Design records" = [
+  { "RFC 3611 RTCP-XR boundary" = "rtcp-xr.md" },
 ]
 
 [assets]
