@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from grafana_gcx import FOLDER_KEY, RULE_COLLECTIONS, folder_uid, list_rules
+from grafana_gcx import FOLDER_KEY, RULE_COLLECTIONS, folder_uid, list_rules, rules_in_folder
 
 DURATION_RE = re.compile(r"(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?")
 
@@ -81,16 +81,7 @@ def rule_mismatches(
     """Return missing, drifted and stale rule errors for one folder."""
     if not expected:
         raise ValueError("expected rule resources must not be empty")
-    live: dict[tuple[str, str], dict[str, Any]] = {}
-    for resource in live_resources:
-        kind = resource.get("kind")
-        name = resource.get("metadata", {}).get("name")
-        if (
-            kind in RULE_COLLECTIONS
-            and isinstance(name, str)
-            and folder_uid(resource) == target_folder_uid
-        ):
-            live[(kind, name)] = resource
+    live = dict(rules_in_folder(live_resources, target_folder_uid))
     mismatches: list[str] = []
     for kind, name in sorted(expected):
         actual = live.pop((kind, name), None)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 RULE_COLLECTIONS = {
@@ -45,3 +46,18 @@ def folder_uid(resource: dict[str, Any]) -> str | None:
     return metadata.get("annotations", {}).get(FOLDER_KEY) or metadata.get("labels", {}).get(
         FOLDER_KEY
     )
+
+
+def rules_in_folder(
+    resources: Iterable[dict[str, Any]], target_folder_uid: str
+) -> Iterator[tuple[tuple[str, str], dict[str, Any]]]:
+    """Yield each rule's kind and name with its resource in the target folder."""
+    for resource in resources:
+        kind = resource.get("kind")
+        name = resource.get("metadata", {}).get("name")
+        if (
+            kind in RULE_COLLECTIONS
+            and isinstance(name, str)
+            and folder_uid(resource) == target_folder_uid
+        ):
+            yield (kind, name), resource
