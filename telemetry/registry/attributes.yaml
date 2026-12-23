@@ -135,16 +135,3 @@ groups:
               stability: development
         stability: development
         brief: "Validation outcome of an incoming UDP datagram."
-      - id: rfc6035_2otel.signal
-        type:
-          members:
-            - id: metrics
-              value: "metrics"
-              brief: "OTLP metric export pipeline."
-              stability: development
-            - id: logs
-              value: "logs"
-              brief: "OTLP log export pipeline."
-              stability: development
-        stability: development
-        brief: "OTLP signal pipeline whose export failed."

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from common import ROOT, catalog, dump_json, write_or_check
+from common import ROOT, catalog, dump_json, own_series, write_or_check
 from panels import PANEL_REGISTRY
 
 OUT = ROOT / "dashboards" / "rfc6035-2otel.json"
@@ -17,6 +17,7 @@ LOKI = "${ds_loki}"
 QUALITY_LABELS = "service_instance_id, rfc6035_sender_name, rfc6035_report_side"
 QUALITY_FILTER = 'service_instance_id=~"$site", rfc6035_sender_name=~"$sender"'
 TREND_WINDOW = "24h"
+SHARED_PREFIXES = ("io.m7kni.", "otel.sdk.")
 RAW_REPORTS_URL = (
     "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}"
     "&var-site=${__field.labels.service_instance_id}"
@@ -229,14 +230,15 @@ def metric_expr(metric: dict) -> str:
     name = metric["prometheus"]
     labels = ", ".join(prometheus_label(attribute) for attribute in metric["attributes"])
     selector = selection_filter(metric)
+
+    def rate(series: str) -> str:
+        expr = f"rate({series}{{{selector}}}[5m])"
+        return own_series(expr, "5m") if metric["name"].startswith(SHARED_PREFIXES) else expr
+
     if metric["kind"] == "histogram":
-        return f"histogram_quantile(0.95, sum by (le{', ' if labels else ''}{labels}) (rate({name}_bucket{{{selector}}}[5m])))"
+        return f"histogram_quantile(0.95, sum by (le{', ' if labels else ''}{labels}) ({rate(name + '_bucket')}))"
     if metric["kind"] == "counter":
-        return (
-            f"sum by ({labels}) (rate({name}{{{selector}}}[5m]))"
-            if labels
-            else f"sum(rate({name}{{{selector}}}[5m]))"
-        )
+        return f"sum by ({labels}) ({rate(name)})" if labels else f"sum({rate(name)})"
     return f"{name}{{{selector}}}"
 
 
@@ -279,6 +281,13 @@ def tab(title: str, rows: list[dict]) -> dict:
 
 def render() -> dict:
     metrics = metric_by_name(catalog()["metrics"])
+    failed_logs, failed_points = (
+        f'increase({metrics[name]["prometheus"]}{{error_type!="",service_instance_id=~"$site"}}[$__range])'
+        for name in (
+            "otel.sdk.exporter.log.exported",
+            "otel.sdk.exporter.metric_data_point.exported",
+        )
+    )
     elements = dict(
         [
             panel(
@@ -361,7 +370,7 @@ def render() -> dict:
                 [
                     panel_query(
                         PROMETHEUS,
-                        f'sum(increase({metrics["rfc6035_2otel.export_failures"]["prometheus"]}{{service_instance_id=~"$site"}}[$__range]))',
+                        f"sum({own_series(f'{failed_logs} or {failed_points}', '$__range')})",
                         instant=True,
                     )
                 ],
@@ -604,8 +613,12 @@ def render() -> dict:
                 unit="ops",
             ),
             panel(
-                "parse-errors",
-                [panel_query(PROMETHEUS, metric_expr(metrics["rfc6035_2otel.parse_errors"]))],
+                "collector-errors",
+                [
+                    panel_query(
+                        PROMETHEUS, metric_expr(metrics["io.m7kni.exporter.collector.errors"])
+                    )
+                ],
                 unit="ops",
             ),
             panel(
@@ -623,10 +636,10 @@ def render() -> dict:
                 [panel_query(PROMETHEUS, metric_expr(metrics["rfc6035_2otel.dedupe_cache.usage"]))],
             ),
             panel(
-                "processing-duration",
+                "collection-duration",
                 [
                     panel_query(
-                        PROMETHEUS, metric_expr(metrics["rfc6035_2otel.report.process.duration"])
+                        PROMETHEUS, metric_expr(metrics["io.m7kni.exporter.collector.duration"])
                     )
                 ],
                 unit="s",
@@ -636,9 +649,15 @@ def render() -> dict:
                 [
                     panel_query(
                         PROMETHEUS,
-                        f'sum by (service_instance_id, rfc6035_2otel_signal) (increase({metrics["rfc6035_2otel.export_failures"]["prometheus"]}{{service_instance_id=~"$site"}}[$__range]))',
+                        f"sum by (service_instance_id, otel_component_type) ({own_series(failed_logs, '$__range')})",
                         instant=True,
-                    )
+                    ),
+                    panel_query(
+                        PROMETHEUS,
+                        f"sum by (service_instance_id, otel_component_type) ({own_series(failed_points, '$__range')})",
+                        ref_id="B",
+                        instant=True,
+                    ),
                 ],
                 viz="bargauge",
                 unit="short",

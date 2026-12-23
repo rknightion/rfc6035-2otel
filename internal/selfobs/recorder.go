@@ -16,6 +16,10 @@ import (
 
 const instrumentationName = "github.com/rknightion/rfc6035-2otel/internal/selfobs"
 
+// collectorName is the exporter's one collector: the pipeline that handles each
+// received voice-quality report. One report is one collection.
+const collectorName = "reports"
+
 // BuildInfo is immutable build metadata emitted on build_info.
 type BuildInfo struct {
 	Version   string
@@ -30,33 +34,33 @@ type BuildInfo struct {
 type Recorder interface {
 	RecordDatagram(context.Context, string) error
 	RecordReport(context.Context, string, string, string) error
-	RecordParseError(context.Context, string) error
 	RecordDuplicate(context.Context, string) error
 	RecordResponse(context.Context, int) error
-	RecordExportFailure(context.Context, string) error
+	RecordExport(ctx context.Context, signal, protocol string, count int64, err error) error
 	RecordDedupeCacheChange(context.Context, int64)
-	RecordProcessDuration(context.Context, string, time.Duration) error
+	RecordCollection(ctx context.Context, duration time.Duration, errorType string) error
 }
 
 type recorder struct {
-	senders         map[string]string
-	datagrams       metric.Int64Counter
-	reports         metric.Int64Counter
-	parseErrors     metric.Int64Counter
-	duplicates      metric.Int64Counter
-	responses       metric.Int64Counter
-	exportFailures  metric.Int64Counter
-	dedupeUsage     metric.Int64UpDownCounter
-	processDuration metric.Float64Histogram
+	senders            map[string]string
+	datagrams          metric.Int64Counter
+	reports            metric.Int64Counter
+	collectorErrors    metric.Int64Counter
+	duplicates         metric.Int64Counter
+	responses          metric.Int64Counter
+	logsExported       metric.Int64Counter
+	metricsExported    metric.Int64Counter
+	dedupeUsage        metric.Int64UpDownCounter
+	collectionDuration metric.Float64Histogram
 }
 
 // New constructs the fixed signal catalog using a caller-owned meter provider.
 // senderNames is the complete finite sender-name registry for this process.
 //
 // SIP should call RecordDatagram, RecordDuplicate, RecordResponse, and
-// RecordDedupeCacheChange. The report-processing path should call
-// RecordParseError, RecordReport, and RecordProcessDuration. otelexport should
-// call RecordExportFailure when its metrics or logs path fails.
+// RecordDedupeCacheChange. The report-processing path should call RecordReport
+// and RecordCollection. The OTLP exporters should call RecordExport when an
+// export finishes, whether it succeeded or failed.
 func New(meterProvider metric.MeterProvider, build BuildInfo, senderNames []string) (Recorder, error) {
 	if meterProvider == nil {
 		return nil, errors.New("selfobs: nil meter provider")
@@ -103,7 +107,7 @@ func New(meterProvider metric.MeterProvider, build BuildInfo, senderNames []stri
 	if err != nil {
 		return nil, err
 	}
-	parseErrors, err := newCounter(semconv.Rfc60352otelParseErrorsName, semconv.Rfc60352otelParseErrorsUnit, semconv.Rfc60352otelParseErrorsDescription)
+	collectorErrors, err := newCounter(semconv.IoM7kniExporterCollectorErrorsName, semconv.IoM7kniExporterCollectorErrorsUnit, semconv.IoM7kniExporterCollectorErrorsDescription)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +119,11 @@ func New(meterProvider metric.MeterProvider, build BuildInfo, senderNames []stri
 	if err != nil {
 		return nil, err
 	}
-	exportFailures, err := newCounter(semconv.Rfc60352otelExportFailuresName, semconv.Rfc60352otelExportFailuresUnit, semconv.Rfc60352otelExportFailuresDescription)
+	logsExported, err := newCounter(semconv.OtelSdkExporterLogExportedName, semconv.OtelSdkExporterLogExportedUnit, semconv.OtelSdkExporterLogExportedDescription)
+	if err != nil {
+		return nil, err
+	}
+	metricsExported, err := newCounter(semconv.OtelSdkExporterMetricDataPointExportedName, semconv.OtelSdkExporterMetricDataPointExportedUnit, semconv.OtelSdkExporterMetricDataPointExportedDescription)
 	if err != nil {
 		return nil, err
 	}
@@ -127,15 +135,22 @@ func New(meterProvider metric.MeterProvider, build BuildInfo, senderNames []stri
 	if err != nil {
 		return nil, err
 	}
-	processDuration, err := meter.Float64Histogram(
-		semconv.Rfc60352otelReportProcessDurationName,
-		metric.WithUnit(semconv.Rfc60352otelReportProcessDurationUnit),
-		metric.WithDescription(semconv.Rfc60352otelReportProcessDurationDescription),
+	// One report takes well under a second, so the SDK's default bounds would
+	// put every collection in the first bucket.
+	collectionDuration, err := meter.Float64Histogram(
+		semconv.IoM7kniExporterCollectorDurationName,
+		metric.WithUnit(semconv.IoM7kniExporterCollectorDurationUnit),
+		metric.WithDescription(semconv.IoM7kniExporterCollectorDurationDescription),
+		metric.WithExplicitBucketBoundaries(0.0001, 0.0005, 0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5),
 	)
 	if err != nil {
 		return nil, err
 	}
-	return &recorder{senders, datagrams, reports, parseErrors, duplicates, responses, exportFailures, dedupeUsage, processDuration}, nil
+	return &recorder{
+		senders: senders, datagrams: datagrams, reports: reports, collectorErrors: collectorErrors,
+		duplicates: duplicates, responses: responses, logsExported: logsExported, metricsExported: metricsExported,
+		dedupeUsage: dedupeUsage, collectionDuration: collectionDuration,
+	}, nil
 }
 
 func (r *recorder) RecordDatagram(ctx context.Context, outcome string) error {
@@ -177,14 +192,6 @@ func (r *recorder) RecordReport(ctx context.Context, dialect, reportType, sender
 	))
 	return nil
 }
-func (r *recorder) RecordParseError(ctx context.Context, errorType string) error {
-	errorType, err := closed("error type", errorType, "invalid_input", "malformed_datagram", "malformed_sip", "unrecognized_dialect", "invalid_value", "export_failed")
-	if err != nil {
-		return err
-	}
-	r.parseErrors.Add(ctx, 1, metric.WithAttributes(otelsemconv.ErrorTypeKey.String(errorType)))
-	return nil
-}
 func (r *recorder) RecordDuplicate(ctx context.Context, sender string) error {
 	sender, err := r.sender(sender)
 	if err != nil {
@@ -210,32 +217,59 @@ func (r *recorder) RecordResponse(ctx context.Context, status int) error {
 	r.responses.Add(ctx, 1, metric.WithAttributes(statusAttr))
 	return nil
 }
-func (r *recorder) RecordExportFailure(ctx context.Context, signal string) error {
-	signal, err := closed("signal", signal,
-		semconv.Rfc60352otelSignalMetrics.Value.AsString(),
-		semconv.Rfc60352otelSignalLogs.Value.AsString(),
-	)
+
+// RecordExport counts the log records or metric data points of one finished
+// export. A failed export counts all of them with error.type.
+func (r *recorder) RecordExport(ctx context.Context, signal, protocol string, count int64, exportErr error) error {
+	protocol, err := closed("protocol", protocol, "http", "grpc")
 	if err != nil {
 		return err
 	}
-	r.exportFailures.Add(ctx, 1, metric.WithAttributes(semconv.Rfc60352otelSignalKey.String(signal)))
+	signal, err = closed("signal", signal, "metrics", "logs")
+	if err != nil {
+		return err
+	}
+	if count < 0 {
+		return errors.New("selfobs: export count must not be negative")
+	}
+	counter, componentType := r.logsExported, otelsemconv.OTelComponentTypeOtlpHTTPLogExporter
+	switch {
+	case signal == "logs" && protocol == "grpc":
+		componentType = otelsemconv.OTelComponentTypeOtlpGRPCLogExporter
+	case signal == "metrics" && protocol == "http":
+		counter, componentType = r.metricsExported, otelsemconv.OTelComponentTypeOtlpHTTPMetricExporter
+	case signal == "metrics":
+		counter, componentType = r.metricsExported, otelsemconv.OTelComponentTypeOtlpGRPCMetricExporter
+	}
+	// The process has one exporter of each type, so the instance number is 0.
+	attrs := []attribute.KeyValue{componentType, otelsemconv.OTelComponentName(componentType.Value.AsString() + "/0")}
+	if exportErr != nil {
+		attrs = append(attrs, otelsemconv.ErrorType(exportErr))
+	}
+	counter.Add(ctx, count, metric.WithAttributes(attrs...))
 	return nil
 }
 func (r *recorder) RecordDedupeCacheChange(ctx context.Context, delta int64) {
 	r.dedupeUsage.Add(ctx, delta)
 }
-func (r *recorder) RecordProcessDuration(ctx context.Context, dialect string, duration time.Duration) error {
-	dialect, err := closed("report dialect", dialect,
-		semconv.ReportDialectStandard.Value.AsString(),
-		semconv.ReportDialectPrestandard.Value.AsString(),
-	)
-	if err != nil {
-		return err
-	}
+
+// RecordCollection records one handled report. errorType is empty when the
+// report was processed; otherwise the collection failed and also counts as one
+// collector error.
+func (r *recorder) RecordCollection(ctx context.Context, duration time.Duration, errorType string) error {
 	if duration < 0 {
-		return errors.New("selfobs: process duration must not be negative")
+		return errors.New("selfobs: collection duration must not be negative")
 	}
-	r.processDuration.Record(ctx, duration.Seconds(), metric.WithAttributes(semconv.ReportDialectKey.String(dialect)))
+	attrs := []attribute.KeyValue{semconv.IoM7kniExporterCollectorNameKey.String(collectorName)}
+	if errorType != "" {
+		errorType, err := closed("error type", errorType, "invalid_input", "malformed_datagram", "malformed_sip", "unrecognized_dialect", "invalid_value", "export_failed")
+		if err != nil {
+			return err
+		}
+		attrs = append(attrs, otelsemconv.ErrorTypeKey.String(errorType))
+		r.collectorErrors.Add(ctx, 1, metric.WithAttributes(attrs...))
+	}
+	r.collectionDuration.Record(ctx, duration.Seconds(), metric.WithAttributes(attrs...))
 	return nil
 }
 

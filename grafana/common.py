@@ -13,6 +13,20 @@ def catalog() -> dict:
     return json.loads(CATALOG.read_text(encoding="utf-8"))
 
 
+def own_series(expr: str, window: str) -> str:
+    """Keep the series of `expr` that this collector reported.
+
+    Other exporters report the shared names too, and `service.name` is configurable,
+    so match the resource that also reports this collector's build info.
+    """
+    build_info = next(
+        metric["prometheus"]
+        for metric in catalog()["metrics"]
+        if metric["name"] == "rfc6035_2otel.build_info"
+    )
+    return f"({expr}) and on (job, service_instance_id) last_over_time({build_info}[{window}])"
+
+
 def dump_json(value: dict) -> str:
     return json.dumps(value, indent=2, sort_keys=True) + "\n"
 

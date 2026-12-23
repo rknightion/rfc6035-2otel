@@ -2,6 +2,7 @@ package selfobs
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,30 +14,28 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-	"gopkg.in/yaml.v3"
 
 	"github.com/rknightion/rfc6035-2otel/internal/telemetry/semconv"
 )
 
-type registryMetricsFile struct {
-	Groups []struct {
-		Type       string `yaml:"type"`
-		MetricName string `yaml:"metric_name"`
-		Instrument string `yaml:"instrument"`
-		Unit       string `yaml:"unit"`
-		Attributes []struct {
-			Ref string `yaml:"ref"`
-		} `yaml:"attributes"`
-	} `yaml:"groups"`
+type signalCatalogFile struct {
+	Metrics []struct {
+		Name       string   `json:"name"`
+		Kind       string   `json:"kind"`
+		Unit       string   `json:"unit"`
+		Attributes []string `json:"attributes"`
+	} `json:"metrics"`
 }
 
 func TestRecorderMatchesRegistryAndSemconv(t *testing.T) {
-	regData, err := os.ReadFile(filepath.Join("..", "..", "telemetry", "registry", "metrics.yaml"))
+	// The catalogue holds the local registry definitions and the imported names;
+	// otelexport's TestRegistryMatchesSignalCatalog ties it to both.
+	catData, err := os.ReadFile(filepath.Join("..", "..", "spec", "signal-catalog.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var reg registryMetricsFile
-	if err := yaml.Unmarshal(regData, &reg); err != nil {
+	var cat signalCatalogFile
+	if err := json.Unmarshal(catData, &cat); err != nil {
 		t.Fatal(err)
 	}
 
@@ -58,7 +57,7 @@ func TestRecorderMatchesRegistryAndSemconv(t *testing.T) {
 	if err := recorder.RecordReport(ctx, "standard", "VQSessionReport", "deskie"); err != nil {
 		t.Fatal(err)
 	}
-	if err := recorder.RecordParseError(ctx, "invalid_input"); err != nil {
+	if err := recorder.RecordCollection(ctx, time.Millisecond, "invalid_input"); err != nil {
 		t.Fatal(err)
 	}
 	if err := recorder.RecordDuplicate(ctx, "deskie"); err != nil {
@@ -67,14 +66,12 @@ func TestRecorderMatchesRegistryAndSemconv(t *testing.T) {
 	if err := recorder.RecordResponse(ctx, 200); err != nil {
 		t.Fatal(err)
 	}
-	if err := recorder.RecordExportFailure(ctx, "metrics"); err != nil {
-		t.Fatal(err)
+	for _, signal := range []string{"metrics", "logs"} {
+		if err := recorder.RecordExport(ctx, signal, "grpc", 1, context.DeadlineExceeded); err != nil {
+			t.Fatal(err)
+		}
 	}
 	recorder.RecordDedupeCacheChange(ctx, 1)
-	if err := recorder.RecordProcessDuration(ctx, "standard", time.Millisecond); err != nil {
-		t.Fatal(err)
-	}
-
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(ctx, &rm); err != nil {
 		t.Fatal(err)
@@ -82,53 +79,69 @@ func TestRecorderMatchesRegistryAndSemconv(t *testing.T) {
 	emitted := selfobsMetrics(rm)
 
 	semconvMetrics := map[string]string{
-		semconv.Rfc60352otelBuildInfoName:             semconv.Rfc60352otelBuildInfoUnit,
-		semconv.Rfc60352otelDatagramsName:             semconv.Rfc60352otelDatagramsUnit,
-		semconv.Rfc60352otelReportsName:               semconv.Rfc60352otelReportsUnit,
-		semconv.Rfc60352otelParseErrorsName:           semconv.Rfc60352otelParseErrorsUnit,
-		semconv.Rfc60352otelDuplicatesName:            semconv.Rfc60352otelDuplicatesUnit,
-		semconv.Rfc60352otelResponsesName:             semconv.Rfc60352otelResponsesUnit,
-		semconv.Rfc60352otelExportFailuresName:        semconv.Rfc60352otelExportFailuresUnit,
-		semconv.Rfc60352otelDedupeCacheUsageName:      semconv.Rfc60352otelDedupeCacheUsageUnit,
-		semconv.Rfc60352otelReportProcessDurationName: semconv.Rfc60352otelReportProcessDurationUnit,
+		semconv.Rfc60352otelBuildInfoName:                  semconv.Rfc60352otelBuildInfoUnit,
+		semconv.Rfc60352otelDatagramsName:                  semconv.Rfc60352otelDatagramsUnit,
+		semconv.Rfc60352otelReportsName:                    semconv.Rfc60352otelReportsUnit,
+		semconv.IoM7kniExporterCollectorErrorsName:         semconv.IoM7kniExporterCollectorErrorsUnit,
+		semconv.Rfc60352otelDuplicatesName:                 semconv.Rfc60352otelDuplicatesUnit,
+		semconv.Rfc60352otelResponsesName:                  semconv.Rfc60352otelResponsesUnit,
+		semconv.OtelSdkExporterLogExportedName:             semconv.OtelSdkExporterLogExportedUnit,
+		semconv.OtelSdkExporterMetricDataPointExportedName: semconv.OtelSdkExporterMetricDataPointExportedUnit,
+		semconv.Rfc60352otelDedupeCacheUsageName:           semconv.Rfc60352otelDedupeCacheUsageUnit,
+		semconv.IoM7kniExporterCollectorDurationName:       semconv.IoM7kniExporterCollectorDurationUnit,
 	}
 
-	regCount := 0
-	for _, g := range reg.Groups {
-		if g.Type != "metric" || !strings.HasPrefix(g.MetricName, "rfc6035_2otel.") {
+	wantCount := 0
+	for _, g := range cat.Metrics {
+		if strings.HasPrefix(g.Name, "rfc6035.call.") {
 			continue
 		}
-		regCount++
-		unit, ok := semconvMetrics[g.MetricName]
+		wantCount++
+		unit, ok := semconvMetrics[g.Name]
 		if !ok {
-			t.Fatalf("missing generated semconv constant for %s", g.MetricName)
+			t.Fatalf("missing generated semconv constant for %s", g.Name)
 		}
 		if unit != g.Unit {
-			t.Fatalf("%s semconv unit = %q, registry = %q", g.MetricName, unit, g.Unit)
+			t.Fatalf("%s semconv unit = %q, catalogue = %q", g.Name, unit, g.Unit)
 		}
-		m, ok := emitted[g.MetricName]
+		m, ok := emitted[g.Name]
 		if !ok {
-			t.Fatalf("recorder did not emit registry metric %s", g.MetricName)
+			t.Fatalf("recorder did not emit registry metric %s", g.Name)
 		}
 		// build_info leaves the OTel SDK instrument unit unset so Prometheus does not append _ratio.
-		if g.MetricName != semconv.Rfc60352otelBuildInfoName && m.Unit != g.Unit {
-			t.Fatalf("%s emitted unit = %q, registry = %q", g.MetricName, m.Unit, g.Unit)
+		if g.Name != semconv.Rfc60352otelBuildInfoName && m.Unit != g.Unit {
+			t.Fatalf("%s emitted unit = %q, registry = %q", g.Name, m.Unit, g.Unit)
+		}
+		if kind := instrumentKind(m.Data); kind != g.Kind {
+			t.Fatalf("%s kind = %q, catalogue = %q", g.Name, kind, g.Kind)
 		}
 
-		wantAttrs := make([]string, 0, len(g.Attributes))
-		for _, a := range g.Attributes {
-			wantAttrs = append(wantAttrs, a.Ref)
-		}
+		wantAttrs := slices.Clone(g.Attributes)
 		slices.Sort(wantAttrs)
 
-		gotAttrs := firstPointAttributeKeys(t, g.MetricName, m.Data)
+		gotAttrs := firstPointAttributeKeys(t, g.Name, m.Data)
 		if !reflect.DeepEqual(gotAttrs, wantAttrs) {
-			t.Fatalf("%s emitted attrs %v != registry %v", g.MetricName, gotAttrs, wantAttrs)
+			t.Fatalf("%s emitted attrs %v != registry %v", g.Name, gotAttrs, wantAttrs)
 		}
 	}
-	if len(emitted) != regCount {
-		t.Fatalf("emitted %d selfobs metrics, registry defines %d", len(emitted), regCount)
+	if len(emitted) != wantCount {
+		t.Fatalf("emitted %d selfobs metrics, registry defines %d", len(emitted), wantCount)
 	}
+}
+
+func instrumentKind(data metricdata.Aggregation) string {
+	switch d := data.(type) {
+	case metricdata.Gauge[float64]:
+		return "gauge"
+	case metricdata.Sum[int64]:
+		if d.IsMonotonic {
+			return "counter"
+		}
+		return "updowncounter"
+	case metricdata.Histogram[float64]:
+		return "histogram"
+	}
+	return ""
 }
 
 func firstPointAttributeKeys(t *testing.T, name string, data metricdata.Aggregation) []string {

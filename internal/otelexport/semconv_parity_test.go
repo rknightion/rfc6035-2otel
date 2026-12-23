@@ -72,6 +72,19 @@ func TestRegistryMatchesSignalCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	sharedData, err := os.ReadFile(filepath.Join("..", "..", "telemetry", "registry", "shared.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shared struct {
+		Imports struct {
+			Metrics []string `yaml:"metrics"`
+		} `yaml:"imports"`
+	}
+	if err := yaml.Unmarshal(sharedData, &shared); err != nil {
+		t.Fatal(err)
+	}
+
 	type metricSpec struct {
 		kind  string
 		unit  string
@@ -95,6 +108,15 @@ func TestRegistryMatchesSignalCatalog(t *testing.T) {
 		attrs := slices.Clone(m.Attributes)
 		slices.Sort(attrs)
 		wantCat[m.Name] = metricSpec{kind: m.Kind, unit: m.Unit, attrs: attrs}
+	}
+	// Imported names are defined by the dependency, not by metrics.yaml. The
+	// catalogue must list exactly those shared.yaml imports, and selfobs checks
+	// their kind, unit and attributes against the registered instruments.
+	for _, name := range shared.Imports.Metrics {
+		if _, ok := wantCat[name]; !ok {
+			t.Fatalf("shared.yaml imports %s, which spec/signal-catalog.json does not list", name)
+		}
+		delete(wantCat, name)
 	}
 
 	if !reflect.DeepEqual(gotReg, wantCat) {

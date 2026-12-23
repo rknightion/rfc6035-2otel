@@ -13,11 +13,12 @@
     {"name": "rfc6035_2otel.build_info", "prometheus": "rfc6035_2otel_build_info", "kind": "gauge", "unit": "1", "attributes": ["service.version", "vcs.ref.head.revision", "rfc6035_2otel.build.date", "rfc6035_2otel.build.go_version"]},
     {"name": "rfc6035_2otel.datagrams", "prometheus": "rfc6035_2otel_datagrams_total", "kind": "counter", "unit": "{datagram}", "attributes": ["rfc6035_2otel.datagram.outcome"]},
     {"name": "rfc6035_2otel.reports", "prometheus": "rfc6035_2otel_reports_total", "kind": "counter", "unit": "{report}", "attributes": ["rfc6035.report.dialect", "rfc6035.report.type", "rfc6035.sender.name"]},
-    {"name": "rfc6035_2otel.parse_errors", "prometheus": "rfc6035_2otel_parse_errors_total", "kind": "counter", "unit": "{error}", "attributes": ["error.type"]},
+    {"name": "io.m7kni.exporter.collector.errors", "prometheus": "io_m7kni_exporter_collector_errors_total", "kind": "counter", "unit": "{error}", "attributes": ["io.m7kni.exporter.collector.name", "error.type"]},
     {"name": "rfc6035_2otel.duplicates", "prometheus": "rfc6035_2otel_duplicates_total", "kind": "counter", "unit": "{report}", "attributes": ["rfc6035.sender.name"]},
     {"name": "rfc6035_2otel.responses", "prometheus": "rfc6035_2otel_responses_total", "kind": "counter", "unit": "{response}", "attributes": ["rfc6035.response.status_code"]},
-    {"name": "rfc6035_2otel.export_failures", "prometheus": "rfc6035_2otel_export_failures_total", "kind": "counter", "unit": "{failure}", "attributes": ["rfc6035_2otel.signal"]},
+    {"name": "otel.sdk.exporter.log.exported", "prometheus": "otel_sdk_exporter_log_exported_total", "kind": "counter", "unit": "{log_record}", "attributes": ["otel.component.name", "otel.component.type", "error.type"]},
+    {"name": "otel.sdk.exporter.metric_data_point.exported", "prometheus": "otel_sdk_exporter_metric_data_point_exported_total", "kind": "counter", "unit": "{data_point}", "attributes": ["otel.component.name", "otel.component.type", "error.type"]},
     {"name": "rfc6035_2otel.dedupe_cache.usage", "prometheus": "rfc6035_2otel_dedupe_cache_usage", "kind": "updowncounter", "unit": "{entry}", "attributes": []},
-    {"name": "rfc6035_2otel.report.process.duration", "prometheus": "rfc6035_2otel_report_process_duration_seconds", "kind": "histogram", "unit": "s", "attributes": ["rfc6035.report.dialect"]}
+    {"name": "io.m7kni.exporter.collector.duration", "prometheus": "io_m7kni_exporter_collector_duration_seconds", "kind": "histogram", "unit": "s", "attributes": ["io.m7kni.exporter.collector.name", "error.type"]}
   ]
 }

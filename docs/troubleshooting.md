@@ -18,7 +18,7 @@ response path rather than a successful report upload.
 
 A `200 OK` does not confirm that the report body was parsed or exported. If telemetry
 is missing, check for `reject voice-quality report` in the application log and inspect
-`rfc6035_2otel.parse_errors`. Correct an invalid report at the sender.
+`io.m7kni.exporter.collector.errors`. Correct an invalid report at the sender.
 
 ## Accepted reports appear only once
 
@@ -41,8 +41,8 @@ thresholds. See [Signals](signals.md).
 
 Verify `otlp.endpoint`, protocol, TLS expectation, and headers. HTTP endpoints receive
 `/v1/metrics` and `/v1/logs`; gRPC accepts only host:port or an HTTP(S) URL without a
-path. The process records `rfc6035_2otel.export_failures` when an exporter path reports
-a failure. A successful health check does not test OTLP delivery.
+path. The process records `otel.sdk.exporter.log.exported` and
+`otel.sdk.exporter.metric_data_point.exported` with `error.type` when an export fails. A successful health check does not test OTLP delivery.
 
 ## An expected sender label is `unknown`
 

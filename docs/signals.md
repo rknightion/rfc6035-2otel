@@ -23,14 +23,51 @@ translation, including counter `_total` and seconds suffixes.
 | `rfc6035_2otel.build_info` | `rfc6035_2otel_build_info` | gauge | `1` | `service.version`, `vcs.ref.head.revision`, `rfc6035_2otel.build.date`, `rfc6035_2otel.build.go_version` |
 | `rfc6035_2otel.datagrams` | `rfc6035_2otel_datagrams_total` | counter | `{datagram}` | `rfc6035_2otel.datagram.outcome` |
 | `rfc6035_2otel.reports` | `rfc6035_2otel_reports_total` | counter | `{report}` | `rfc6035.report.dialect`, `rfc6035.report.type`, `rfc6035.sender.name` |
-| `rfc6035_2otel.parse_errors` | `rfc6035_2otel_parse_errors_total` | counter | `{error}` | `error.type` |
+| `io.m7kni.exporter.collector.errors` | `io_m7kni_exporter_collector_errors_total` | counter | `{error}` | `io.m7kni.exporter.collector.name`, `error.type` |
 | `rfc6035_2otel.duplicates` | `rfc6035_2otel_duplicates_total` | counter | `{report}` | `rfc6035.sender.name` |
 | `rfc6035_2otel.responses` | `rfc6035_2otel_responses_total` | counter | `{response}` | `rfc6035.response.status_code` |
-| `rfc6035_2otel.export_failures` | `rfc6035_2otel_export_failures_total` | counter | `{failure}` | `rfc6035_2otel.signal` |
+| `otel.sdk.exporter.log.exported` | `otel_sdk_exporter_log_exported_total` | counter | `{log_record}` | `otel.component.name`, `otel.component.type`, `error.type` |
+| `otel.sdk.exporter.metric_data_point.exported` | `otel_sdk_exporter_metric_data_point_exported_total` | counter | `{data_point}` | `otel.component.name`, `otel.component.type`, `error.type` |
 | `rfc6035_2otel.dedupe_cache.usage` | `rfc6035_2otel_dedupe_cache_usage` | updowncounter | `{entry}` | none |
-| `rfc6035_2otel.report.process.duration` | `rfc6035_2otel_report_process_duration_seconds` | histogram | `s` | `rfc6035.report.dialect` |
+| `io.m7kni.exporter.collector.duration` | `io_m7kni_exporter_collector_duration_seconds` | histogram | `s` | `io.m7kni.exporter.collector.name`, `error.type` |
 
 <!-- END GENERATED SIGNAL CATALOG -->
+
+## Shared exporter names
+
+The `io.m7kni.exporter.*` names come from the registry every exporter shares, and the
+`otel.sdk.exporter.*` names from the OpenTelemetry semantic conventions. Other services report
+them too, and `service.name` is configurable, so keep this collector's series by joining its
+build info, as the shipped dashboard and alert do:
+
+```promql
+rate(io_m7kni_exporter_collector_errors_total[5m])
+  and on (job, service_instance_id) last_over_time(rfc6035_2otel_build_info[5m])
+```
+
+The collector has one unit of collection, `reports`: handling one received report.
+`io.m7kni.exporter.collector.duration` records every collection and carries `error.type` only
+when it failed. Each failed collection also adds one to
+`io.m7kni.exporter.collector.errors`. There is no
+`io.m7kni.exporter.collector.last_success.timestamp`: reports arrive only when a call is made,
+so a quiet phone system would look like a failed collector.
+
+The `otel.sdk.exporter.*` counters count log records and metric data points for which an
+export has finished. A failed export counts all of its items with `error.type`.
+
+### Renamed metrics
+
+These names changed with no period in which both exist. Update your own queries and alerts.
+
+| Old OTLP name | New OTLP name | Old Prometheus name | New Prometheus name |
+| --- | --- | --- | --- |
+| `rfc6035_2otel.report.process.duration` | `io.m7kni.exporter.collector.duration` | `rfc6035_2otel_report_process_duration_seconds` | `io_m7kni_exporter_collector_duration_seconds` |
+| `rfc6035_2otel.parse_errors` | `io.m7kni.exporter.collector.errors` | `rfc6035_2otel_parse_errors_total` | `io_m7kni_exporter_collector_errors_total` |
+| `rfc6035_2otel.export_failures` with `rfc6035_2otel.signal="logs"` | `otel.sdk.exporter.log.exported` with `error.type` | `rfc6035_2otel_export_failures_total` | `otel_sdk_exporter_log_exported_total` |
+| `rfc6035_2otel.export_failures` with `rfc6035_2otel.signal="metrics"` | `otel.sdk.exporter.metric_data_point.exported` with `error.type` | `rfc6035_2otel_export_failures_total` | `otel_sdk_exporter_metric_data_point_exported_total` |
+
+The duration metric no longer carries `rfc6035.report.dialect`, and now includes failed
+reports. The export counters count items where the old counter counted failed export calls.
 
 ## Call-quality metric values
 
@@ -69,7 +106,10 @@ The bounded self-observability value registries are:
 - `error.type`: `invalid_input`, `malformed_datagram`, `malformed_sip`,
   `unrecognized_dialect`, `invalid_value`, `export_failed`.
 - `rfc6035.response.status_code`: `200`, `405`, `415`, `489`.
-- `rfc6035_2otel.signal`: `metrics`, `logs`.
+- `io.m7kni.exporter.collector.name`: `reports`.
+- `otel.component.type`: `otlp_http_metric_exporter`, `otlp_http_log_exporter`,
+  `otlp_grpc_metric_exporter`, `otlp_grpc_log_exporter`. `otel.component.name` is the type
+  followed by `/0`.
 
 ## Sender cardinality and logs
 
