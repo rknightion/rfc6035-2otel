@@ -33,8 +33,9 @@ Start the binary after setting a reachable OTLP endpoint:
 ./bin/rfc6035-2otel --config "$workdir/config.yaml"
 ```
 
-The process binds `0.0.0.0:5060` by default. A clean shutdown on `SIGINT` or `SIGTERM`
-flushes its OTLP providers.
+The process binds `0.0.0.0:5060` by default. On `SIGINT` or `SIGTERM`, it waits up to
+`500ms` for in-flight datagrams, then gives its OTLP providers up to `9.5s` to shut down
+and flush. A report still processing after the drain timeout may not be exported.
 
 ## Container and Helm
 

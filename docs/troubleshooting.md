@@ -14,8 +14,8 @@ Check UDP reachability first. The listener accepts only SIP `PUBLISH` with
 | --- | --- |
 | `200 OK` | SIP request accepted; response includes `SIP-ETag` and a granted `Expires` value. |
 | `405 Method Not Allowed` | The request method was not `PUBLISH`. |
-| `415 Unsupported Media Type` | The content type was not `application/vq-rtcpxr`. |
-| `489 Bad Event` | The event package was not `vq-rtcpxr`. |
+| `415 Unsupported Media Type` | The `Content-Type` header was missing or was not `application/vq-rtcpxr`. |
+| `489 Bad Event` | The `Event` header was missing or was not `vq-rtcpxr`. |
 
 Use the built-in `--healthcheck <listener-host>:5060` probe from the listener host. It
 intentionally expects `405`, so exit status zero verifies a live UDP listener and
