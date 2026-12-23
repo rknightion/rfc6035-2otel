@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	otelsemconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 
+	"github.com/rknightion/rfc6035-2otel/internal/sendername"
 	"github.com/rknightion/rfc6035-2otel/internal/telemetry/semconv"
 )
 
@@ -288,7 +289,7 @@ func senderRegistry(names []string) (map[string]string, error) {
 		if canonical == "" {
 			return nil, errors.New("selfobs: sender name is required")
 		}
-		key := strings.ToLower(canonical)
+		key := sendername.Key(canonical)
 		if _, duplicate := result[key]; duplicate {
 			return nil, fmt.Errorf("selfobs: duplicate sender name %q", canonical)
 		}
@@ -297,7 +298,7 @@ func senderRegistry(names []string) (map[string]string, error) {
 	return result, nil
 }
 func (r *recorder) sender(value string) (string, error) {
-	canonical, ok := r.senders[strings.ToLower(strings.TrimSpace(value))]
+	canonical, ok := r.senders[sendername.Key(value)]
 	if !ok {
 		return "", fmt.Errorf("selfobs: unregistered sender %q", value)
 	}

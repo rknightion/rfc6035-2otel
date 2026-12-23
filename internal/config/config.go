@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/rknightion/rfc6035-2otel/internal/sendername"
 )
 
 const EnvPrefix = "RFC6035_2OTEL_"
@@ -197,10 +199,14 @@ func (c Config) Validate() error {
 			return fmt.Errorf("senders[%d].address duplicates %q", i, address)
 		}
 		seenAddresses[address] = struct{}{}
-		if _, found := seenNames[name]; found {
+		key := sendername.Key(name)
+		if key == sendername.Unknown {
+			return fmt.Errorf("senders[%d].name %q is reserved", i, name)
+		}
+		if _, found := seenNames[key]; found {
 			return fmt.Errorf("senders[%d].name duplicates %q", i, name)
 		}
-		seenNames[name] = struct{}{}
+		seenNames[key] = struct{}{}
 	}
 	return nil
 }
@@ -214,5 +220,5 @@ func (c Config) SenderName(address string) string {
 			return strings.TrimSpace(sender.Name)
 		}
 	}
-	return "unknown"
+	return sendername.Unknown
 }
