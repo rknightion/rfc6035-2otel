@@ -28,6 +28,9 @@ const (
 	// Handling a report is short and CPU bound, so a small number in flight is
 	// enough. Further datagrams wait in the socket buffer.
 	maxInFlight = 32
+
+	// DrainTimeout bounds the part of shutdown reserved for in-flight datagrams.
+	DrainTimeout = 500 * time.Millisecond
 )
 
 // Publish is a validated SIP PUBLISH report delivered once per Call-ID/CSeq
@@ -110,19 +113,33 @@ func (l *Listener) ListenAndServe(ctx context.Context) error {
 	return l.Serve(ctx, conn)
 }
 
-// Serve handles datagrams from conn concurrently. It does not close conn.
+// Serve stops reading on cancellation or socket failure, then waits up to
+// DrainTimeout for in-flight datagrams. It does not close conn.
 func (l *Listener) Serve(ctx context.Context, conn net.PacketConn) error {
 	slots := make(chan struct{}, maxInFlight)
+	defer func() {
+		// With intake stopped, reclaiming every slot joins all handlers without
+		// leaving a waiter behind if one stalls.
+		timeout := time.NewTimer(DrainTimeout)
+		defer timeout.Stop()
+		for range cap(slots) {
+			select {
+			case slots <- struct{}{}:
+			case <-timeout.C:
+				return
+			}
+		}
+	}()
 	buffer := make([]byte, l.config.MaxDatagram+1)
-	for {
+	for ctx.Err() == nil {
 		if err := conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond)); err != nil {
 			return err
 		}
 		n, remote, err := conn.ReadFrom(buffer)
+		if ctx.Err() != nil {
+			return nil
+		}
 		if err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
 			var timeout net.Error
 			if errors.As(err, &timeout) && timeout.Timeout() {
 				continue
@@ -144,6 +161,7 @@ func (l *Listener) Serve(ctx context.Context, conn net.PacketConn) error {
 			l.handleDatagram(ctx, conn, remote, data)
 		}()
 	}
+	return nil
 }
 
 func (l *Listener) handleDatagram(ctx context.Context, conn net.PacketConn, remote net.Addr, data []byte) {

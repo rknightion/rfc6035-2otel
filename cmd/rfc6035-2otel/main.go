@@ -139,7 +139,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	logger.Info("rfc6035-2otel started", "version", version, "commit", commit, "listen", net.JoinHostPort(cfg.Listen.Address, strconv.Itoa(cfg.Listen.Port)))
 	serveErr := listener.ListenAndServe(ctx)
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// The listener has already used its share of the ten-second shutdown budget.
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second-sip.DrainTimeout)
 	defer cancel()
 	shutdownErr := providers.Shutdown(shutdownCtx)
 	if serveErr != nil {
