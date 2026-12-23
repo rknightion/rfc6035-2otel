@@ -33,7 +33,9 @@ The listener handles at most 32 datagrams at once. While all of them are busy, f
 datagrams wait in the socket receive buffer and the operating system drops any overflow.
 
 Only SIP/2.0 requests carrying `Via`, `From`, `To`, `Call-ID` and `CSeq` headers get a
-reply. Any other datagram is counted as malformed and discarded without one.
+reply. The listener also accepts the compact forms `v`, `f`, `t` and `i` for the
+first four headers. If both forms are present, the first long form takes precedence when
+non-empty. Any other datagram is counted as malformed and discarded without a reply.
 
 ## OTLP
 
@@ -60,10 +62,15 @@ senders:
     name: "office"
 ```
 
-Each address and name must be non-empty and unique. A configured address maps to its
-name. Every unconfigured address maps to the single `unknown` value. This is a
-cardinality control: never derive metric sender names from IP addresses, SIP identities,
-or call IDs.
+Each address and name must be non-empty and unique after surrounding whitespace is
+removed. Names must also be unique after lowercasing, and `unknown` is reserved in any
+capitalisation. A configured address maps to its trimmed name, preserving its spelling.
+Every unconfigured address maps to the single `unknown` value. This is a cardinality
+control: never derive metric sender names from IP addresses, SIP identities, or call IDs.
+
+Before upgrading, rename any sender called `unknown` in any capitalisation and any
+names that become identical after trimming and lowercasing. Otherwise, configuration
+validation fails and the collector does not start.
 
 With `n` configured names, the sender-name metric cardinality is at most `n + 1`
 because `unknown` is always the only fallback. The configuration does not block an
