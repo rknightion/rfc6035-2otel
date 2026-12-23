@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0](https://github.com/rknightion/rfc6035-2otel/compare/v0.2.2...v0.3.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* use the shared exporter names from the Weaver registry ([#387](https://github.com/rknightion/rfc6035-2otel/issues/387))
+
+### Features
+
+* use the shared exporter names from the Weaver registry ([#387](https://github.com/rknightion/rfc6035-2otel/issues/387)) ([dca72c7](https://github.com/rknightion/rfc6035-2otel/commit/dca72c7fb32fb1b7b74a9aa58b7353a9eea20bb5))
+
+
+### Bug Fixes
+
+* **ci:** accept a single dashboard in the GitSync check ([#381](https://github.com/rknightion/rfc6035-2otel/issues/381)) ([314a0de](https://github.com/rknightion/rfc6035-2otel/commit/314a0dee7abbe0093400dab77970541a9eb8da24))
+* **ci:** publish the dashboard to the synced GitSync folder ([#379](https://github.com/rknightion/rfc6035-2otel/issues/379)) ([1ac7d34](https://github.com/rknightion/rfc6035-2otel/commit/1ac7d34853bb5bae2f25278a4d6ddcfad6882027))
+
 ## [0.2.2](https://github.com/rknightion/rfc6035-2otel/compare/v0.2.1...v0.2.2) (2026-12-21)
 
 
