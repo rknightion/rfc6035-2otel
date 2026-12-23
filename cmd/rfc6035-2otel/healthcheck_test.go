@@ -54,9 +54,26 @@ func TestHealthcheckEffectiveListener(t *testing.T) {
 	probe("-healthcheck", "auto")
 	t.Setenv("RFC6035_2OTEL_CONFIG_FILE", path+".missing")
 	probe("-config", path, "-healthcheck", "auto")
+	t.Setenv("RFC6035_2OTEL_LISTEN__PORT", port)
+	t.Setenv("RFC6035_2OTEL_LISTEN__ADDRESS", "127.0.0.1")
+	t.Setenv("RFC6035_2OTEL_OTLP__ENDPOINT", "http://localhost:4318")
+	t.Setenv("RFC6035_2OTEL_CONFIG_FILE", "")
+	probe("-healthcheck", "auto")
 	t.Setenv("RFC6035_2OTEL_LISTEN__PORT", "invalid")
 	if run(t.Context(), []string{"-config", path, "-healthcheck", "auto"}, io.Discard, io.Discard) == 0 {
 		t.Fatal("automatic probe ignored invalid port override")
 	}
 	probe("-healthcheck", address)
+}
+
+func TestProbeHost(t *testing.T) {
+	for host, want := range map[string]string{
+		"::":          "::1",
+		"2001:db8::1": "2001:db8::1",
+		"localhost":   "localhost",
+	} {
+		if got := probeHost(host); got != want {
+			t.Errorf("probeHost(%q) = %q, want %q", host, got, want)
+		}
+	}
 }

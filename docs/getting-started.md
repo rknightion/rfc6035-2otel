@@ -48,7 +48,16 @@ documents values, including sender configuration and secret handling for OTLP he
 
 ## Liveness probe
 
-The `--healthcheck <listener-host>:5060` option sends a SIP `OPTIONS` probe to a
-running listener and expects its deliberate `405 Method Not Allowed` response. It checks
+The image and reference Compose deployment use `-healthcheck auto`. Set
+`RFC6035_2OTEL_CONFIG_FILE` to the mounted YAML path inside the container so the
+service and probe share the same [configuration](configuration.md). Docker runs the
+probe separately and does not pass it the service's `-config` flag. If you override
+that flag, set the environment variable to the same path. Restart the service after
+editing the file because the probe reads it on each run.
+
+The probe uses the configured UDP port and address, substituting IPv4 or IPv6
+loopback for a wildcard bind. To probe a specific listener without loading any
+configuration, use `-healthcheck <host>:<port>`. Both modes send a SIP `OPTIONS` probe to a
+running listener and expect its deliberate `405 Method Not Allowed` response. This checks
 UDP reachability and the SIP response path; it does not prove that an OTLP backend
 received telemetry.
