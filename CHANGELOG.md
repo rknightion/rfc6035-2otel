@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.3.1](https://github.com/rknightion/rfc6035-2otel/compare/v0.3.0...v0.3.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **config:** reject sender name conflicts before provider startup ([#402](https://github.com/rknightion/rfc6035-2otel/issues/402)) ([ef854cf](https://github.com/rknightion/rfc6035-2otel/commit/ef854cf1fc6ef993d6737464327234e19170825b))
+* probe the configured SIP listener in the container ([#412](https://github.com/rknightion/rfc6035-2otel/issues/412)) ([2aba4be](https://github.com/rknightion/rfc6035-2otel/commit/2aba4be9c77289cb97bc0cf371264b4e12a8d8b7))
+* **sip:** drain accepted reports before the final telemetry flush ([#406](https://github.com/rknightion/rfc6035-2otel/issues/406)) ([873bd3d](https://github.com/rknightion/rfc6035-2otel/commit/873bd3d75544a7094d3d0c85b1ac3283db06b721))
+* **sip:** resolve compact headers before dispatch ([#399](https://github.com/rknightion/rfc6035-2otel/issues/399)) ([1ede036](https://github.com/rknightion/rfc6035-2otel/commit/1ede036990a197dd35e0d545fe433927e6afee15))
+
+
+### Refactoring
+
+* **grafana:** lay out dashboard panels by semantic key ([#404](https://github.com/rknightion/rfc6035-2otel/issues/404)) ([8b1841f](https://github.com/rknightion/rfc6035-2otel/commit/8b1841f8cfc7605c1fd5122a424144c8f091dd0d))
+* **grafana:** share lookback across alert query windows ([#397](https://github.com/rknightion/rfc6035-2otel/issues/397)) ([a1e5fa3](https://github.com/rknightion/rfc6035-2otel/commit/a1e5fa34eb1fd529bfb3c4155c327ac311408dca))
+* **grafana:** share the gcx command and rule-list boundary ([#400](https://github.com/rknightion/rfc6035-2otel/issues/400)) ([9d91624](https://github.com/rknightion/rfc6035-2otel/commit/9d916244e2cf1afb436877e0c5332b831ad41fa9))
+* share folder-scoped Grafana rule identities ([#408](https://github.com/rknightion/rfc6035-2otel/issues/408)) ([82dab9c](https://github.com/rknightion/rfc6035-2otel/commit/82dab9c883a6d1481fe852b5f4af7213201ad43e))
+* **vqreport:** normalise metric names once ([#409](https://github.com/rknightion/rfc6035-2otel/issues/409)) ([f792f83](https://github.com/rknightion/rfc6035-2otel/commit/f792f83b9eac4c448f8c32bface8b34a8f24a172))
+
 ## [0.3.0](https://github.com/rknightion/rfc6035-2otel/compare/v0.2.2...v0.3.0) (2026-12-23)
 
 
