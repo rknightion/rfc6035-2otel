@@ -296,6 +296,38 @@ class GeneratedArtefactTests(unittest.TestCase):
         )
         self.assertIn("[1h]", expressions["rfc6035-2otel-unknown-sender-reports.json"])
 
+    def test_all_alert_query_windows_follow_the_declared_lookback(self):
+        lookbacks = {
+            "packet-loss-p95": "17m",
+            "export-failures": "23m",
+            "unknown-sender-reports": "2h",
+        }
+        alerts = tuple(
+            {
+                "filename": f"{key}.json",
+                "title": "Synthetic alert",
+                "summary": "Synthetic alert",
+                "description": "Synthetic alert",
+                "panel_key": key,
+                "category": "test",
+                "lookback": lookback,
+                "threshold": 0,
+            }
+            for key, lookback in lookbacks.items()
+        )
+        with patch.object(build_rules, "ALERTS", alerts):
+            rendered = build_rules.render()
+
+        for key, lookback in lookbacks.items():
+            with self.subTest(panel_key=key):
+                query = json.loads(rendered[f"{key}.json"])["spec"]["expressions"]["A"]
+                self.assertEqual(query["relativeTimeRange"]["from"], lookback)
+                self.assertEqual(
+                    set(re.findall(r"\[([^]]+)\]", query["model"]["expr"])),
+                    {lookback},
+                    "PromQL range selectors must use the declared lookback",
+                )
+
     def test_shared_metric_queries_do_not_depend_on_the_service_name(self):
         # service.name is configurable, and other exporters report the same names, so
         # these queries select this collector by joining its own build info.
