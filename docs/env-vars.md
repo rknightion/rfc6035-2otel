@@ -1,10 +1,15 @@
+---
+kind: reference
+reader: operator
+---
+
 # Environment variables
 
 Every supported override begins with `RFC6035_2OTEL_`. Convert a YAML nesting boundary
 to `__` and preserve single underscores in a field name. Environment overrides have
 the highest configuration precedence.
 
-| YAML key | Environment variable |
+| Setting | Environment variable |
 | --- | --- |
 | `listen.address` | `RFC6035_2OTEL_LISTEN__ADDRESS` |
 | `listen.port` | `RFC6035_2OTEL_LISTEN__PORT` |
@@ -15,6 +20,8 @@ the highest configuration precedence.
 | `log.level` | `RFC6035_2OTEL_LOG__LEVEL` |
 | `service.name` | `RFC6035_2OTEL_SERVICE__NAME` |
 | `service.version` | `RFC6035_2OTEL_SERVICE__VERSION` |
+| `senders[].address` | None, YAML only |
+| `senders[].name` | None, YAML only |
 
 For example:
 

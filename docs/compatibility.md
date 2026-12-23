@@ -1,3 +1,8 @@
+---
+kind: guide
+reader: operator
+---
+
 # Compatibility
 
 `rfc6035-2otel` accepts a SIP `PUBLISH` carrying
