@@ -156,28 +156,29 @@ def _condition_expressions(query: str, lookback: str, threshold: float) -> dict:
 
 
 def _query_for(alert: dict, names: dict[str, str]) -> str:
+    lookback = alert["lookback"]
     reports = names["rfc6035_2otel.reports"]
     if alert["panel_key"] == "packet-loss-p95":
         loss = names["rfc6035.call.packet_loss"]
         labels = "service_instance_id, rfc6035_sender_name"
         return (
-            f"histogram_quantile(0.95, sum by (le, {labels}) (increase({loss}_bucket[15m]))) "
-            f"and on ({labels}) sum by ({labels}) (increase({reports}[15m])) > 0"
+            f"histogram_quantile(0.95, sum by (le, {labels}) (increase({loss}_bucket[{lookback}]))) "
+            f"and on ({labels}) sum by ({labels}) (increase({reports}[{lookback}])) > 0"
         )
     if alert["panel_key"] == "export-failures":
         failed_logs, failed_points = (
-            f'increase({names[name]}{{error_type!=""}}[15m])'
+            f'increase({names[name]}{{error_type!=""}}[{lookback}])'
             for name in (
                 "otel.sdk.exporter.log.exported",
                 "otel.sdk.exporter.metric_data_point.exported",
             )
         )
-        failed = own_series(f"{failed_logs} or {failed_points}", "15m")
+        failed = own_series(f"{failed_logs} or {failed_points}", lookback)
         return f"sum by (service_instance_id, otel_component_type) ({failed})"
     if alert["panel_key"] == "unknown-sender-reports":
         return (
             f"sum by (service_instance_id, rfc6035_sender_name) "
-            f'(increase({reports}{{rfc6035_sender_name="unknown"}}[1h]))'
+            f'(increase({reports}{{rfc6035_sender_name="unknown"}}[{lookback}]))'
         )
     raise ValueError(f"no query for panel key: {alert['panel_key']}")
 
