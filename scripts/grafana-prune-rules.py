@@ -10,19 +10,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-COLLECTIONS = (
-    ("alertrules.v0alpha1.rules.alerting.grafana.app", "AlertRule"),
-    ("recordingrules.v0alpha1.rules.alerting.grafana.app", "RecordingRule"),
-)
-FOLDER_KEY = "grafana.app/folder"
-
-
-def folder_uid(resource: dict[str, Any]) -> str | None:
-    """Return the Grafana folder, preferring its canonical annotation."""
-    metadata = resource.get("metadata", {})
-    annotations = metadata.get("annotations", {})
-    labels = metadata.get("labels", {})
-    return annotations.get(FOLDER_KEY) or labels.get(FOLDER_KEY)
+from grafana_gcx import RULE_COLLECTIONS, folder_uid, gcx_command, list_rules
 
 
 def stale_resource_names(
@@ -39,7 +27,7 @@ def stale_resource_names(
         kind = resource.get("kind")
         name = resource.get("metadata", {}).get("name")
         if (
-            kind in {"AlertRule", "RecordingRule"}
+            kind in RULE_COLLECTIONS
             and isinstance(name, str)
             and folder_uid(resource) == target_folder_uid
             and (kind, name) not in expected_resources
@@ -48,25 +36,15 @@ def stale_resource_names(
     return sorted(stale)
 
 
-def resource_items(document: Any) -> list[dict[str, Any]]:
-    """Accept gcx list output as either an item list or a collection object."""
-    if isinstance(document, list):
-        return [item for item in document if isinstance(item, dict)]
-    if isinstance(document, dict) and isinstance(document.get("items"), list):
-        return [item for item in document["items"] if isinstance(item, dict)]
-    raise ValueError("gcx list output did not contain a resource list")
-
-
 def expected_rule_resources(path: Path) -> set[tuple[str, str]]:
     """Parse non-empty ``AlertRule/name`` or ``RecordingRule/name`` keep lines."""
     expected: set[tuple[str, str]] = set()
-    allowed_kinds = {kind for _, kind in COLLECTIONS}
     for line_number, raw_line in enumerate(path.read_text().splitlines(), start=1):
         line = raw_line.strip()
         if not line:
             continue
         kind, separator, name = line.partition("/")
-        if not separator or kind not in allowed_kinds or not name or "/" in name:
+        if not separator or kind not in RULE_COLLECTIONS or not name or "/" in name:
             raise ValueError(
                 f"expected rule identities must use AlertRule/name or RecordingRule/name (line {line_number})"
             )
@@ -74,20 +52,6 @@ def expected_rule_resources(path: Path) -> set[tuple[str, str]]:
     if not expected:
         raise ValueError("expected rule identities must not be empty")
     return expected
-
-
-def gcx_command(args: argparse.Namespace, *parts: str) -> list[str]:
-    return [args.gcx, *parts, "--context", args.context]
-
-
-def gcx_json(args: argparse.Namespace, *parts: str) -> Any:
-    completed = subprocess.run(
-        gcx_command(args, *parts, "-o", "json"),
-        check=True,
-        text=True,
-        stdout=subprocess.PIPE,
-    )
-    return json.loads(completed.stdout)
 
 
 def parse_args() -> argparse.Namespace:
@@ -104,14 +68,9 @@ def main() -> int:
     args = parse_args()
     try:
         expected = expected_rule_resources(args.expected_names)
-        selectors = [collection for collection, _ in COLLECTIONS]
-        resources = resource_items(gcx_json(args, "resources", "get", *selectors, "--limit", "0"))
-        stale = stale_resource_names(resources, expected, args.folder_uid)
+        stale = stale_resource_names(list_rules(args), expected, args.folder_uid)
         for kind, name in stale:
-            collection = next(
-                collection for collection, candidate in COLLECTIONS if candidate == kind
-            )
-            target = f"{collection}/{name}"
+            target = f"{RULE_COLLECTIONS[kind]}/{name}"
             if args.dry_run:
                 print(f"would delete {kind}/{name}")
             else:
