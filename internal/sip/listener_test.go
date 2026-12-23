@@ -2,6 +2,7 @@ package sip
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -164,7 +165,97 @@ func TestListenerRejectsWrongPublishShape(t *testing.T) {
 	observer.waitCount(t, "response:489", 1)
 }
 
-func assertUDPResponse(t *testing.T, client *net.UDPConn, request []byte, want string) {
+func TestListenerCompactHeaderParity(t *testing.T) {
+	const long = "Via: SIP/2.0/UDP PHONE-A\r\nFrom: <sip:a>;tag=from\r\nTo: <sip:b>;tag=to\r\nCall-ID: %s\r\n"
+	compact := strings.NewReplacer("Via:", "V:", "From:", "f:", "To:", "t:", "Call-ID:", "i:").Replace(long)
+	mixed := "v: SIP/2.0/UDP PHONE-B\r\ni: other\r\n" + strings.Replace(long, "From:", "F:", 1) + "t: <sip:c>\r\n"
+	variants := []struct{ name, headers, retry string }{
+		{"long", long, compact},
+		{"compact", compact, long},
+		{"mixed", mixed, long},
+		{"empty-long", "Call-ID:\r\n" + compact, long},
+	}
+
+	server, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = server.Close() }()
+	published := make(chan Publish, 2*len(variants))
+	listener, err := New(Config{DedupeWindow: time.Hour, Handler: func(_ context.Context, p Publish) { published <- p }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- listener.Serve(ctx, server) }()
+	defer func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("Serve returned %v", err)
+			}
+		case <-time.After(time.Second):
+			t.Error("listener did not stop after cancellation")
+		}
+	}()
+	client, err := net.DialUDP("udp", nil, server.LocalAddr().(*net.UDPAddr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = client.Close() }()
+
+	for _, variant := range variants {
+		t.Run(variant.name, func(t *testing.T) {
+			const cseq = "1 PUBLISH"
+			packet := func(headers string) []byte {
+				return []byte("PUBLISH sip:x SIP/2.0\r\n" + fmt.Sprintf(headers, variant.name) +
+					"CSeq: " + cseq + "\r\nContent-Type: application/vq-rtcpxr\r\nEvent: vq-rtcpxr\r\n\r\nbody")
+			}
+			reply := assertUDPResponse(t, client, packet(variant.headers), "SIP/2.0 200 OK\r\n")
+			for _, want := range []string{
+				"Via: SIP/2.0/UDP PHONE-A;received=127.0.0.1", "From: <sip:a>;tag=from", "To: <sip:b>;tag=to",
+				"Call-ID: " + variant.name, "CSeq: " + cseq,
+			} {
+				if !strings.Contains(reply, "\r\n"+want+"\r\n") {
+					t.Errorf("reply missing %q", want)
+				}
+			}
+			select {
+			case p := <-published:
+				if p.CallID != variant.name || p.CSeq != cseq {
+					t.Errorf("handler received Call-ID/CSeq %q/%q, want %q/%q", p.CallID, p.CSeq, variant.name, cseq)
+				}
+			case <-time.After(time.Second):
+				t.Error("handler did not receive a new Call-ID")
+			}
+			if retry := assertUDPResponse(t, client, packet(variant.retry), "SIP/2.0 200 OK\r\n"); retry != reply {
+				t.Error("retransmission with alternate header spelling did not reuse the reply")
+			}
+		})
+	}
+
+	for _, tc := range []struct{ status, method, contentType, event string }{
+		{"405", "OPTIONS", "application/vq-rtcpxr", "vq-rtcpxr"},
+		{"415", "PUBLISH", "text/plain", "vq-rtcpxr"},
+		{"489", "PUBLISH", "application/vq-rtcpxr", "presence"},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			packet := func(headers string) []byte {
+				return []byte(tc.method + " sip:x SIP/2.0\r\n" + fmt.Sprintf(headers, "rejected") +
+					"CSeq: 1 " + tc.method + "\r\nContent-Type: " + tc.contentType + "\r\nEvent: " + tc.event + "\r\n\r\n")
+			}
+			status := "SIP/2.0 " + tc.status + " "
+			want := assertUDPResponse(t, client, packet(long), status)
+			if got := assertUDPResponse(t, client, packet(compact), status); got != want {
+				t.Errorf("compact %s reply differs from long reply: %q", tc.status, got)
+			}
+		})
+	}
+}
+
+func assertUDPResponse(t *testing.T, client *net.UDPConn, request []byte, want string) string {
 	t.Helper()
 	if _, err := client.Write(request); err != nil {
 		t.Fatal(err)
@@ -177,7 +268,9 @@ func assertUDPResponse(t *testing.T, client *net.UDPConn, request []byte, want s
 	if err != nil {
 		t.Fatalf("read response: %v", err)
 	}
-	if response := string(buffer[:n]); !strings.Contains(response, want) {
+	response := string(buffer[:n])
+	if !strings.Contains(response, want) {
 		t.Fatalf("response %q does not contain %q", response, want)
 	}
+	return response
 }

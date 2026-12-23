@@ -287,9 +287,19 @@ func parseRequest(data []byte) (request, error) {
 	for name, values := range folded {
 		r.headers[name] = strings.Join(values, " ")
 	}
-	// Every SIP request carries these; the second name is the compact form.
-	for _, names := range [][2]string{{"via", "v"}, {"from", "f"}, {"to", "t"}, {"call-id", "i"}, {"cseq", "cseq"}} {
-		if r.headers[names[0]] == "" && r.headers[names[1]] == "" {
+	// Resolve compact spellings after unfolding. A non-empty long value wins.
+	for _, names := range [...]struct{ long, compact string }{
+		{"via", "v"}, {"from", "f"}, {"to", "t"}, {"call-id", "i"}, {"cseq", ""},
+	} {
+		value := r.headers[names.long]
+		if names.compact != "" {
+			if value == "" {
+				value = r.headers[names.compact]
+				r.headers[names.long] = value
+			}
+			delete(r.headers, names.compact)
+		}
+		if value == "" {
 			return request{}, errors.New("sip: missing mandatory header")
 		}
 	}
