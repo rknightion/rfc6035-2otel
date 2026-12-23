@@ -16,7 +16,7 @@ jobs:
       id-token: write # obtains keyless signing credentials
       packages: write # supports reusable release tooling package access
       attestations: write # publishes provenance attestations
-    uses: rknightion/.github/.github/workflows/binaries.yml@6b87c19a6b37d32be7853f694fba290b0bd8a58c # v1.64.0
+    uses: rknightion/.github/.github/workflows/binaries.yml@282c2e532e9f25650b5e4e9d45ccd67b64c02fab # v1.64.2
     with:
       release-tag: ${{ inputs.release_tag }}
       install-cosign: true
