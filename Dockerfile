@@ -19,6 +19,6 @@ FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c86
 COPY --from=build /out/rfc6035-2otel /usr/local/bin/rfc6035-2otel
 USER 65532:65532
 HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
-  CMD ["/usr/local/bin/rfc6035-2otel", "-healthcheck", "127.0.0.1:5060"]
+  CMD ["/usr/local/bin/rfc6035-2otel", "-healthcheck", "auto"]
 ENTRYPOINT ["/usr/local/bin/rfc6035-2otel"]
 CMD []

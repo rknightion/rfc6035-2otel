@@ -18,14 +18,8 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    command: ["-config", "/etc/rfc6035-2otel/config.yaml"]
     environment:
+      RFC6035_2OTEL_CONFIG_FILE: /etc/rfc6035-2otel/config.yaml
       RFC6035_2OTEL_OTLP__HEADERS__AUTHORIZATION: ${RFC6035_2OTEL_OTLP__HEADERS__AUTHORIZATION:-}
     volumes:
       - ./config.yaml:/etc/rfc6035-2otel/config.yaml:ro
-    healthcheck:
-      test: ["CMD", "/usr/local/bin/rfc6035-2otel", "-healthcheck", "127.0.0.1:5060"]
-      interval: 15s
-      timeout: 3s
-      start_period: 5s
-      retries: 3

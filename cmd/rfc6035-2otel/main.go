@@ -54,7 +54,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("rfc6035-2otel", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	configPath := flags.String("config", "", "path to YAML configuration")
-	healthAddress := flags.String("healthcheck", "", "send a SIP liveness probe to host:port")
+	healthAddress := flags.String("healthcheck", "", "send a SIP liveness probe to host:port or auto for the configured listener")
 	showVersion := flags.Bool("version", false, "print version and exit")
 	if err := flags.Parse(args); err != nil {
 		return 2
@@ -64,7 +64,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	if *healthAddress != "" {
-		if err := healthcheck(ctx, *healthAddress); err != nil {
+		if err := healthcheck(ctx, *healthAddress, *configPath); err != nil {
 			_, _ = fmt.Fprintf(stderr, "healthcheck: %v\n", err)
 			return 1
 		}
@@ -76,6 +76,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "load configuration: %v\n", err)
 		return 1
 	}
+	address := net.JoinHostPort(cfg.Listen.Address, strconv.Itoa(cfg.Listen.Port))
 	logger, err := newLogger(cfg.Log.Level, stderr)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "configure logging: %v\n", err)
@@ -112,7 +113,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 
 	listener, err := sip.New(sip.Config{
-		Address:      net.JoinHostPort(cfg.Listen.Address, strconv.Itoa(cfg.Listen.Port)),
+		Address:      address,
 		DedupeWindow: cfg.DedupeWindow,
 		Observer:     selfRecorder,
 		SenderName:   cfg.SenderName,
@@ -137,7 +138,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	logger.Info("rfc6035-2otel started", "version", version, "commit", commit, "listen", net.JoinHostPort(cfg.Listen.Address, strconv.Itoa(cfg.Listen.Port)))
+	logger.Info("rfc6035-2otel started", "version", version, "commit", commit, "listen", address)
 	serveErr := listener.ListenAndServe(ctx)
 	// The listener has already used its share of the ten-second shutdown budget.
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second-sip.DrainTimeout)
@@ -454,7 +455,34 @@ func sourceAddress(address net.Addr) string {
 	return address.String()
 }
 
-func healthcheck(ctx context.Context, address string) error {
+func probeHost(host string) string {
+	ip := net.ParseIP(host)
+	if !ip.IsUnspecified() {
+		return host
+	}
+	if ip.To4() != nil {
+		return "127.0.0.1"
+	}
+	return "::1"
+}
+
+func healthcheck(ctx context.Context, address, configPath string) error {
+	if address != "auto" {
+		return probe(ctx, address)
+	}
+	// Docker retains probe output. Keep configuration values and SIP replies out of it.
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return errors.New("cannot load configuration")
+	}
+	address = net.JoinHostPort(probeHost(cfg.Listen.Address), strconv.Itoa(cfg.Listen.Port))
+	if err := probe(ctx, address); err != nil {
+		return errors.New("SIP probe failed")
+	}
+	return nil
+}
+
+func probe(ctx context.Context, address string) error {
 	dialer := net.Dialer{Timeout: 2 * time.Second}
 	conn, err := dialer.DialContext(ctx, "udp", address)
 	if err != nil {

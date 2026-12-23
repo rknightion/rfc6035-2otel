@@ -65,9 +65,14 @@ func Default() Config {
 	}
 }
 
-// Load reads path when non-empty, applies environment overrides, and validates the
-// resulting configuration.
+const configFileEnv = EnvPrefix + "CONFIG_FILE"
+
+// Load reads the supplied path or RFC6035_2OTEL_CONFIG_FILE, then applies
+// environment overrides and validates the resulting configuration.
 func Load(path string) (*Config, error) {
+	if path == "" {
+		path = os.Getenv(configFileEnv)
+	}
 	cfg := Default()
 	if path != "" {
 		contents, err := os.ReadFile(path) //nolint:gosec // G304: path is the operator-supplied configuration file path.
@@ -95,7 +100,7 @@ func Load(path string) (*Config, error) {
 func applyEnvironment(cfg *Config, environ []string) error {
 	for _, entry := range environ {
 		key, value, found := strings.Cut(entry, "=")
-		if !found || !strings.HasPrefix(key, EnvPrefix) {
+		if !found || key == configFileEnv || !strings.HasPrefix(key, EnvPrefix) {
 			continue
 		}
 		name := strings.ToLower(strings.TrimPrefix(key, EnvPrefix))

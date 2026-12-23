@@ -5,8 +5,9 @@ reader: operator
 
 # Configuration
 
-Configuration precedence is built-in defaults, optional YAML supplied by `--config`,
-then `RFC6035_2OTEL_` environment variables. YAML is strict: an unknown key fails
+Configuration precedence is built-in defaults, optional YAML, then `RFC6035_2OTEL_`
+environment overrides. A non-empty `-config` path takes precedence over
+`RFC6035_2OTEL_CONFIG_FILE` when selecting the YAML file. YAML is strict: an unknown key fails
 startup. An unknown prefixed environment variable also fails startup.
 
 `config.example.yaml` is the complete annotated configuration. No default OTLP endpoint
