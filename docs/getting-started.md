@@ -1,3 +1,8 @@
+---
+kind: guide
+reader: operator
+---
+
 # Getting started
 
 The listener needs a UDP port reachable from the reporting endpoints and an OTLP

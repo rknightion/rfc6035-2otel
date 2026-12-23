@@ -1,3 +1,8 @@
+---
+kind: guide
+reader: operator
+---
+
 # Troubleshooting
 
 ## The endpoint retries or reports no successful publish

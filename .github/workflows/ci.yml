@@ -80,6 +80,13 @@ jobs:
       - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.16.0
+      # Page kinds, links and the settings table. It stays in this job because this job also runs on
+      # a documentation-only pull request, and the settings command needs Go.
+      - name: Check the docs
+        uses: rknightion/.github/.github/actions/docs-check@6b87c19a6b37d32be7853f694fba290b0bd8a58c # v1.64.0
+        with:
+          settings-command: go run ./internal/config/listsettings
+          settings-pages: env-vars.md
 
   govulncheck:
     name: govulncheck

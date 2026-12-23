@@ -1,3 +1,8 @@
+---
+kind: guide
+reader: operator
+---
+
 # Compatibility
 
 `rfc6035-2otel` accepts a SIP `PUBLISH` carrying
@@ -8,10 +13,10 @@ not thereby send a report to this collector.
 ## Non-Poly compatibility test
 
 Linphone Desktop is the preferred non-Poly test sender. Configure its SIP account to
-register with the PBX, set its RFC 6035 voice-quality-report collector to exactly:
+register with the PBX, set its RFC 6035 voice-quality-report collector to this address, with the address of your collector host:
 
 ```
-sip:10.0.0.5:5060;transport=udp
+sip:<collector-host>:5060;transport=udp
 ```
 
 The collector is not a SIP registrar or peer. Place and complete a real call through

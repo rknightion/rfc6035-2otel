@@ -1,3 +1,8 @@
+---
+kind: reference
+reader: operator
+---
+
 # Dialects
 
 The service accepts two body dialects from SIP `PUBLISH` requests with content type

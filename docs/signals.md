@@ -1,3 +1,8 @@
+---
+kind: reference
+reader: operator
+---
+
 # Signals
 
 This is the public signal contract. The metric names, kinds, units, Prometheus names,
