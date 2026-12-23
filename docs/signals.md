@@ -53,11 +53,16 @@ when it failed. Each failed collection also adds one to
 so a quiet phone system would look like a failed collector.
 
 The `otel.sdk.exporter.*` counters count log records and metric data points for which an
-export has finished. A failed export counts all of its items with `error.type`.
+export has finished. If an export returns an error, the counter records all items in the
+batch with `error.type`, including items accepted in a partial success. Successful exports
+omit `error.type`. Export errors use the OpenTelemetry error type, which may come from an
+error's `ErrorType()` method or its Go type. The exporter does not attach `server.address`
+or `server.port` to these counters.
 
 ### Renamed metrics
 
-These names changed with no period in which both exist. Update your own queries and alerts.
+These names changed with no period in which both exist. Update your own queries and alerts;
+otherwise they will stop receiving current data after the upgrade.
 
 | Old OTLP name | New OTLP name | Old Prometheus name | New Prometheus name |
 | --- | --- | --- | --- |
@@ -67,7 +72,9 @@ These names changed with no period in which both exist. Update your own queries 
 | `rfc6035_2otel.export_failures` with `rfc6035_2otel.signal="metrics"` | `otel.sdk.exporter.metric_data_point.exported` with `error.type` | `rfc6035_2otel_export_failures_total` | `otel_sdk_exporter_metric_data_point_exported_total` |
 
 The duration metric no longer carries `rfc6035.report.dialect`, and now includes failed
-reports. The export counters count items where the old counter counted failed export calls.
+reports. Group it by `io.m7kni.exporter.collector.name` and, for failed reports, `error.type`
+instead. The export counters count items where the old counter counted failed export calls.
+Filter for a non-empty `error.type` and use `otel.component.type` to distinguish exporters.
 
 ## Call-quality metric values
 
@@ -100,11 +107,10 @@ not be used to represent a missing MOS, loss, delay, or jitter field.
 
 ## Collector self-observability values
 
-The bounded self-observability value registries are:
+The self-observability attribute values include:
 
 - `rfc6035_2otel.datagram.outcome`: `accepted`, `rejected`, `malformed`.
-- `error.type`: `invalid_input`, `malformed_datagram`, `malformed_sip`,
-  `unrecognized_dialect`, `invalid_value`, `export_failed`.
+- Collection `error.type`: `invalid_input`, `unrecognized_dialect`, `invalid_value`.
 - `rfc6035.response.status_code`: `200`, `405`, `415`, `489`.
 - `io.m7kni.exporter.collector.name`: `reports`.
 - `otel.component.type`: `otlp_http_metric_exporter`, `otlp_http_log_exporter`,
