@@ -154,6 +154,10 @@ def raw_link() -> dict:
     return {"title": "Open raw reports", "url": RAW_REPORTS_FALLBACK_URL, "targetBlank": False}
 
 
+def panel_element_name(panel_id: int) -> str:
+    return f"panel-{panel_id}"
+
+
 def panel(
     key: str,
     queries: list[dict],
@@ -170,7 +174,7 @@ def panel(
             {"title": "Open matching raw reports", "url": RAW_REPORTS_URL, "targetBlank": False}
         ]
     return (
-        f"panel-{panel_id}",
+        panel_element_name(panel_id),
         {
             "kind": "Panel",
             "spec": {
@@ -242,14 +246,10 @@ def metric_expr(metric: dict) -> str:
     return f"{name}{{{selector}}}"
 
 
-def element_reference(name: str) -> dict:
-    return {"kind": "ElementReference", "name": name}
-
-
-def grid_row(title: str, element_names: list[str], *, conditional: dict | None = None) -> dict:
+def grid_row(title: str, panel_keys: list[str], *, conditional: dict | None = None) -> dict:
     items = []
-    width = 24 // min(4, len(element_names))
-    for index, name in enumerate(element_names):
+    width = 24 // min(4, len(panel_keys))
+    for index, key in enumerate(panel_keys):
         items.append(
             {
                 "kind": "GridLayoutItem",
@@ -258,7 +258,10 @@ def grid_row(title: str, element_names: list[str], *, conditional: dict | None =
                     "y": (index // 4) * 7,
                     "width": width,
                     "height": 7,
-                    "element": element_reference(name),
+                    "element": {
+                        "kind": "ElementReference",
+                        "name": panel_element_name(PANEL_REGISTRY[key][0]),
+                    },
                 },
             }
         )
@@ -677,6 +680,27 @@ def render() -> dict:
             ],
         },
     }
+    primary_row_titles = {
+        "Operations": "Operational summary",
+        "Call quality": "Quality by site and handset",
+        "Raw Reports": "Received RFC 6035 reports",
+        "Diagnostics": "Quality diagnostics",
+        "Collector": "Collector self-observability",
+    }
+    panel_keys_by_tab: dict[str, list[str]] = {title: [] for title in primary_row_titles}
+    # Registry order sets the panel order within each tab.
+    for key, (_, _, tab_title) in PANEL_REGISTRY.items():
+        panel_keys_by_tab[tab_title].append(key)
+
+    one_way_key = "one-way-delay"
+    tabs = []
+    for title, row_title in primary_row_titles.items():
+        keys = panel_keys_by_tab[title]
+        rows = [grid_row(row_title, [key for key in keys if key != one_way_key])]
+        if one_way_key in keys:
+            rows.append(grid_row("One-way delay", [one_way_key], conditional=one_way_condition))
+        tabs.append(tab(title, rows))
+
     return {
         "apiVersion": "dashboard.grafana.app/v2",
         "kind": "Dashboard",
@@ -723,50 +747,7 @@ def render() -> dict:
             "elements": elements,
             "layout": {
                 "kind": "TabsLayout",
-                "spec": {
-                    "tabs": [
-                        tab(
-                            "Operations",
-                            [
-                                grid_row(
-                                    "Operational summary",
-                                    [f"panel-{panel_id}" for panel_id in range(101, 111)],
-                                )
-                            ],
-                        ),
-                        tab(
-                            "Call quality",
-                            [
-                                grid_row(
-                                    "Quality by site and handset",
-                                    [f"panel-{panel_id}" for panel_id in range(201, 207)],
-                                )
-                            ],
-                        ),
-                        tab("Raw Reports", [grid_row("Received RFC 6035 reports", ["panel-301"])]),
-                        tab(
-                            "Diagnostics",
-                            [
-                                grid_row(
-                                    "Quality diagnostics",
-                                    [f"panel-{panel_id}" for panel_id in range(401, 407)],
-                                ),
-                                grid_row(
-                                    "One-way delay", ["panel-407"], conditional=one_way_condition
-                                ),
-                            ],
-                        ),
-                        tab(
-                            "Collector",
-                            [
-                                grid_row(
-                                    "Collector self-observability",
-                                    [f"panel-{panel_id}" for panel_id in range(501, 510)],
-                                )
-                            ],
-                        ),
-                    ]
-                },
+                "spec": {"tabs": tabs},
             },
         },
     }
