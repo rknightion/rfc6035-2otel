@@ -12,19 +12,9 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-COLLECTIONS = (
-    ("alertrules.v0alpha1.rules.alerting.grafana.app", "AlertRule"),
-    ("recordingrules.v0alpha1.rules.alerting.grafana.app", "RecordingRule"),
-)
-FOLDER_KEY = "grafana.app/folder"
+from grafana_gcx import FOLDER_KEY, RULE_COLLECTIONS, folder_uid, list_rules
+
 DURATION_RE = re.compile(r"(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?")
-
-
-def folder_uid(resource: dict[str, Any]) -> str | None:
-    metadata = resource.get("metadata", {})
-    return metadata.get("annotations", {}).get(FOLDER_KEY) or metadata.get("labels", {}).get(
-        FOLDER_KEY
-    )
 
 
 def canonical_duration(value: Any) -> Any:
@@ -96,7 +86,7 @@ def rule_mismatches(
         kind = resource.get("kind")
         name = resource.get("metadata", {}).get("name")
         if (
-            kind in {"AlertRule", "RecordingRule"}
+            kind in RULE_COLLECTIONS
             and isinstance(name, str)
             and folder_uid(resource) == target_folder_uid
         ):
@@ -112,14 +102,6 @@ def rule_mismatches(
     return mismatches
 
 
-def resource_items(document: Any) -> list[dict[str, Any]]:
-    if isinstance(document, list):
-        return [item for item in document if isinstance(item, dict)]
-    if isinstance(document, dict) and isinstance(document.get("items"), list):
-        return [item for item in document["items"] if isinstance(item, dict)]
-    raise ValueError("gcx list output did not contain a resource list")
-
-
 def expected_resources(path: Path, folder_uid_value: str) -> dict[tuple[str, str], dict[str, Any]]:
     expected: dict[tuple[str, str], dict[str, Any]] = {}
     for manifest in sorted(path.glob("*.json")):
@@ -128,7 +110,7 @@ def expected_resources(path: Path, folder_uid_value: str) -> dict[tuple[str, str
             raise ValueError(f"expected object in {manifest}")  # noqa: TRY004 - handled as invalid manifest data by main.
         name = resource.get("metadata", {}).get("name")
         kind = resource.get("kind")
-        if kind not in {"AlertRule", "RecordingRule"} or not isinstance(name, str) or not name:
+        if kind not in RULE_COLLECTIONS or not isinstance(name, str) or not name:
             raise ValueError(f"missing AlertRule/RecordingRule identity in {manifest}")
         identity = (kind, name)
         if identity in expected:
@@ -144,20 +126,6 @@ def expected_resources(path: Path, folder_uid_value: str) -> dict[tuple[str, str
     return expected
 
 
-def gcx_command(args: argparse.Namespace, *parts: str) -> list[str]:
-    return [args.gcx, *parts, "--context", args.context]
-
-
-def gcx_json(args: argparse.Namespace, *parts: str) -> Any:
-    completed = subprocess.run(
-        gcx_command(args, *parts, "-o", "json"),
-        check=True,
-        text=True,
-        stdout=subprocess.PIPE,
-    )
-    return json.loads(completed.stdout)
-
-
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-dir", type=Path, required=True)
@@ -171,9 +139,7 @@ def main() -> int:
     args = parse_args()
     try:
         expected = expected_resources(args.expected_dir, args.folder_uid)
-        selectors = [collection for collection, _ in COLLECTIONS]
-        live = resource_items(gcx_json(args, "resources", "get", *selectors, "--limit", "0"))
-        mismatches = rule_mismatches(expected, live, args.folder_uid)
+        mismatches = rule_mismatches(expected, list_rules(args), args.folder_uid)
     except (OSError, subprocess.CalledProcessError, json.JSONDecodeError, ValueError) as error:
         print(f"grafana rule verification failed: {error}", file=sys.stderr)
         return 1

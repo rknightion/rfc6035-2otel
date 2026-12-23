@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 
@@ -16,7 +18,8 @@ def load_script(name: str):
     if spec is None or spec.loader is None:
         raise RuntimeError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+        spec.loader.exec_module(module)
     return module
 
 
@@ -24,10 +27,10 @@ class GrafanaPruneProjectionTests(unittest.TestCase):
     """A bad folder projection must not delete a resource outside the RFC folder."""
 
     def test_folder_uid_prefers_annotation_and_falls_back_to_label(self) -> None:
-        prune = load_script("grafana-prune-rules.py")
+        gcx = load_script("grafana_gcx.py")
 
         self.assertEqual(
-            prune.folder_uid(
+            gcx.folder_uid(
                 {
                     "metadata": {
                         "annotations": {"grafana.app/folder": "annotated"},
@@ -38,7 +41,7 @@ class GrafanaPruneProjectionTests(unittest.TestCase):
             "annotated",
         )
         self.assertEqual(
-            prune.folder_uid({"metadata": {"labels": {"grafana.app/folder": "labelled"}}}),
+            gcx.folder_uid({"metadata": {"labels": {"grafana.app/folder": "labelled"}}}),
             "labelled",
         )
 
