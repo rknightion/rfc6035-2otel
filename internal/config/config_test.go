@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,6 +54,51 @@ func TestLoadRejectsUnknownYAMLKey(t *testing.T) {
 	_, err := Load(path)
 	if err == nil || !strings.Contains(err.Error(), "unexpected") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestLoadSenderNames(t *testing.T) {
+	const yaml = `otlp:
+  endpoint: https://example.invalid
+senders:
+  - address: 192.0.2.1
+    name: " Desk-Σ "
+  - address: 192.0.2.2
+    name: %q
+`
+	for _, test := range []struct {
+		name, sender, wantError string
+	}{
+		{"case-insensitive duplicate", "desk-σ", `senders[1].name duplicates "desk-σ"`},
+		{"reserved fallback", " UnKnOwN ", `senders[1].name "UnKnOwN" is reserved`},
+		// Lowercasing keeps the two forms of lowercase sigma distinct.
+		{"distinct display names", "Desk-ς", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(path, []byte(fmt.Sprintf(yaml, test.sender)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load(path)
+			if test.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), test.wantError) {
+					t.Fatalf("Load() error = %v, want %q", err, test.wantError)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			for address, want := range map[string]string{
+				"192.0.2.1": "Desk-Σ",
+				"192.0.2.2": "Desk-ς",
+				"192.0.2.3": "unknown",
+			} {
+				if got := cfg.SenderName(address); got != want {
+					t.Errorf("SenderName(%q) = %q, want %q", address, got, want)
+				}
+			}
+		})
 	}
 }
 
