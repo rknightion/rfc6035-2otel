@@ -315,12 +315,12 @@ func parseMetricLine(r *Report, group, value string, line int, local bool) {
 	}
 }
 func setMetric(m *Metrics, name, value string) bool {
-	if normal(name) == "pd" {
-		v := value
-		m.Codec = &v
+	name = normal(name)
+	switch name {
+	case "pd":
+		m.Codec = &value
 		return true
-	}
-	if normal(name) == "pt" {
+	case "pt":
 		n, err := uintValue(value, 8)
 		if err != nil {
 			return false
@@ -334,10 +334,7 @@ func setMetric(m *Metrics, name, value string) bool {
 	if err != nil {
 		return false
 	}
-	if normal(name) == "rerl" && n == 127 {
-		return true
-	}
-	switch normal(name) {
+	switch name {
 	case "pps":
 		m.PacketsPerSecond = &n
 	case "moslq":
@@ -361,7 +358,9 @@ func setMetric(m *Metrics, name, value string) bool {
 	case "maj":
 		m.MAJ = &n
 	case "rerl":
-		m.RERL = &n
+		if n != 127 {
+			m.RERL = &n
+		}
 	default:
 		return false
 	}
