@@ -30,7 +30,7 @@ jobs:
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - id: bao
-        uses: rknightion/.github/.github/actions/broker-token@48053f28285f785efb61965a7dbb265e4cc76e90 # v1.64.4
+        uses: rknightion/.github/.github/actions/broker-token@296391240ac63a6a9b2d9a1682ff0fe0d96e04f6 # v1.65.0
         with:
           permission-set: release-please-rfc6035-2otel
           role: release-please-rfc6035-2otel
@@ -74,7 +74,7 @@ jobs:
       id-token: write # obtains keyless signing credentials
       packages: write # supports reusable release tooling package access
       attestations: write # publishes provenance attestations
-    uses: rknightion/.github/.github/workflows/binaries.yml@48053f28285f785efb61965a7dbb265e4cc76e90 # v1.64.4
+    uses: rknightion/.github/.github/workflows/binaries.yml@296391240ac63a6a9b2d9a1682ff0fe0d96e04f6 # v1.65.0
     with:
       release-tag: ${{ needs.release-please.outputs.tag_name }}
       install-cosign: true
