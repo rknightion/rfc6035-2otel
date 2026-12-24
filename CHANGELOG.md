@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.2](https://github.com/rknightion/rfc6035-2otel/compare/v0.3.1...v0.3.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **selfobs:** split accepted and rejected items on OTLP partial success ([#421](https://github.com/rknightion/rfc6035-2otel/issues/421)) ([a9ea626](https://github.com/rknightion/rfc6035-2otel/commit/a9ea626e792685f717d9533b09d60db71fd48e8c))
+* **shutdown:** subtract UDP read poll interval from provider shutdown budget ([#417](https://github.com/rknightion/rfc6035-2otel/issues/417)) ([b3f7d60](https://github.com/rknightion/rfc6035-2otel/commit/b3f7d60ba619bf85435214bffe3f059910ab7ae3))
+
 ## [0.3.1](https://github.com/rknightion/rfc6035-2otel/compare/v0.3.0...v0.3.1) (2026-12-23)
 
 
