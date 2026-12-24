@@ -219,8 +219,9 @@ func (r *recorder) RecordResponse(ctx context.Context, status int) error {
 	return nil
 }
 
-// RecordExport counts the log records or metric data points of one finished
-// export. A failed export counts all of them with error.type.
+// RecordExport counts accepted or failed log records or metric data points
+// from a finished export. When exportErr is non-nil, count is recorded with
+// error.type.
 func (r *recorder) RecordExport(ctx context.Context, signal, protocol string, count int64, exportErr error) error {
 	protocol, err := closed("protocol", protocol, "http", "grpc")
 	if err != nil {
