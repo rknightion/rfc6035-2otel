@@ -58,9 +58,11 @@ when it failed. Each failed collection also adds one to
 so a quiet phone system would look like a failed collector.
 
 The `otel.sdk.exporter.*` counters count log records and metric data points for which an
-export has finished. If an export returns an error, the counter records all items in the
-batch with `error.type`, including items accepted in a partial success. Successful exports
-omit `error.type`. Export errors use the OpenTelemetry error type, which may come from an
+export has finished. On an OTLP partial-success response, rejected items are recorded with
+`error.type="rejected"` and accepted items omit `error.type`; a partial-success warning
+with zero rejected items records the whole batch without `error.type`. Any other export
+error records all items in the batch with `error.type`. Successful exports omit
+`error.type`. Export errors use the OpenTelemetry error type, which may come from an
 error's `ErrorType()` method or its Go type. The exporter does not attach `server.address`
 or `server.port` to these counters.
 

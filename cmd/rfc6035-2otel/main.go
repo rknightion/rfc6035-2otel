@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -394,9 +395,107 @@ func (s *exportOutcomeSink) Record(ctx context.Context, signal, protocol string,
 	s.mu.RLock()
 	recorder := s.recorder
 	s.mu.RUnlock()
-	if recorder != nil {
-		_ = recorder.RecordExport(ctx, signal, protocol, int64(count), err)
+	if recorder == nil {
+		return
 	}
+	if rejected, ok := partialSuccessRejected(err); ok {
+		total := int64(count)
+		rejected = max(0, min(rejected, total))
+		accepted := total - rejected
+		if accepted > 0 {
+			_ = recorder.RecordExport(ctx, signal, protocol, accepted, nil)
+		}
+		if rejected > 0 {
+			_ = recorder.RecordExport(ctx, signal, protocol, rejected, rejectedExportError{err: err})
+		}
+		return
+	}
+	_ = recorder.RecordExport(ctx, signal, protocol, int64(count), err)
+}
+
+type rejectedExportError struct {
+	err error
+}
+
+func (e rejectedExportError) Error() string     { return e.err.Error() }
+func (e rejectedExportError) ErrorType() string { return "rejected" }
+func (e rejectedExportError) Unwrap() error     { return e.err }
+
+const otlpExporterPkgPrefix = "go.opentelemetry.io/otel/exporters/otlp/"
+
+// partialSuccessRejected reports whether err consists solely of OTLP
+// PartialSuccess error(s) and returns the total rejected item count.
+// The OTel Go OTLP exporters keep PartialSuccess in package-internal types,
+// so this walks wrapped/joined error chains and reads RejectedItems by
+// reflection. If any non-partial-success error is present alongside it, the
+// function returns false so the full batch is counted as failed.
+func partialSuccessRejected(err error) (int64, bool) {
+	if err == nil {
+		return 0, false
+	}
+	var rejected int64
+	var found bool
+	var walk func(error) bool
+	walk = func(e error) bool {
+		if e == nil {
+			return true
+		}
+		if n, ok := otlpPartialSuccessRejected(e); ok {
+			rejected += n
+			found = true
+			return true
+		}
+		switch unwrapped := e.(type) { //nolint:errorlint // inspects one wrapper layer at a time; errors.As would skip sibling branches.
+		case interface{ Unwrap() []error }:
+			subs := unwrapped.Unwrap()
+			if len(subs) == 0 {
+				return false
+			}
+			for _, sub := range subs {
+				if !walk(sub) {
+					return false
+				}
+			}
+			return true
+		case interface{ Unwrap() error }:
+			next := unwrapped.Unwrap()
+			if next == nil {
+				return false
+			}
+			return walk(next)
+		default:
+			return false
+		}
+	}
+	if !walk(err) || !found {
+		return 0, false
+	}
+	return rejected, true
+}
+
+func otlpPartialSuccessRejected(err error) (int64, bool) {
+	v := reflect.ValueOf(err)
+	if !v.IsValid() {
+		return 0, false
+	}
+	for v.Kind() == reflect.Pointer {
+		if v.IsNil() {
+			return 0, false
+		}
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		return 0, false
+	}
+	t := v.Type()
+	if t.Name() != "PartialSuccess" || !strings.HasPrefix(t.PkgPath(), otlpExporterPkgPrefix) {
+		return 0, false
+	}
+	field := v.FieldByName("RejectedItems")
+	if !field.IsValid() || !field.CanInt() {
+		return 0, false
+	}
+	return field.Int(), true
 }
 
 type metricExporterWithOutcomes struct {
