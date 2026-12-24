@@ -34,8 +34,9 @@ Start the binary after setting a reachable OTLP endpoint:
 ```
 
 The process binds `0.0.0.0:5060` by default. On `SIGINT` or `SIGTERM`, it waits up to
-`500ms` for in-flight datagrams, then gives its OTLP providers up to `9.5s` to shut down
-and flush. A report still processing after the drain timeout may not be exported.
+`200ms` for the active UDP read to return and `500ms` for in-flight datagrams, then gives
+its OTLP providers up to `9.3s` to shut down and flush. A report still processing after
+the drain timeout may not be exported.
 
 ## Container and Helm
 

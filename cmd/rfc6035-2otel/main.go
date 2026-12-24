@@ -141,7 +141,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	logger.Info("rfc6035-2otel started", "version", version, "commit", commit, "listen", address)
 	serveErr := listener.ListenAndServe(ctx)
 	// The listener has already used its share of the ten-second shutdown budget.
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second-sip.DrainTimeout)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second-sip.ReadPollInterval-sip.DrainTimeout)
 	defer cancel()
 	shutdownErr := providers.Shutdown(shutdownCtx)
 	if serveErr != nil {
