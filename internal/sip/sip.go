@@ -31,6 +31,10 @@ const (
 
 	// DrainTimeout bounds the part of shutdown reserved for in-flight datagrams.
 	DrainTimeout = 500 * time.Millisecond
+
+	// ReadPollInterval bounds how long Serve waits on a single UDP read before
+	// checking whether its context has been cancelled.
+	ReadPollInterval = 200 * time.Millisecond
 )
 
 // Publish is a validated SIP PUBLISH report delivered once per Call-ID/CSeq
@@ -113,8 +117,9 @@ func (l *Listener) ListenAndServe(ctx context.Context) error {
 	return l.Serve(ctx, conn)
 }
 
-// Serve stops reading on cancellation or socket failure, then waits up to
-// DrainTimeout for in-flight datagrams. It does not close conn.
+// Serve polls the socket with ReadPollInterval, stops reading on cancellation
+// or socket failure, then waits up to DrainTimeout for in-flight datagrams. It
+// does not close conn.
 func (l *Listener) Serve(ctx context.Context, conn net.PacketConn) error {
 	slots := make(chan struct{}, maxInFlight)
 	defer func() {
@@ -132,7 +137,7 @@ func (l *Listener) Serve(ctx context.Context, conn net.PacketConn) error {
 	}()
 	buffer := make([]byte, l.config.MaxDatagram+1)
 	for ctx.Err() == nil {
-		if err := conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond)); err != nil {
+		if err := conn.SetReadDeadline(time.Now().Add(ReadPollInterval)); err != nil {
 			return err
 		}
 		n, remote, err := conn.ReadFrom(buffer)
