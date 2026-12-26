@@ -3,12 +3,14 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/rknightion/rfc6035-2otel/internal/sendername"
 )
@@ -175,6 +177,9 @@ func (c Config) Validate() error {
 	if c.OTLP.Protocol != "http" && c.OTLP.Protocol != "grpc" {
 		return fmt.Errorf("otlp.protocol must be http or grpc")
 	}
+	if err := validateEndpoint(c.OTLP.Endpoint, c.OTLP.Protocol); err != nil {
+		return err
+	}
 	if c.DedupeWindow <= 0 {
 		return fmt.Errorf("dedupe_window must be positive")
 	}
@@ -189,7 +194,7 @@ func (c Config) Validate() error {
 	if strings.TrimSpace(c.Service.Version) == "" {
 		return fmt.Errorf("service.version is required")
 	}
-	seenAddresses := make(map[string]struct{}, len(c.Senders))
+	seenAddresses := make(map[netip.Addr]struct{}, len(c.Senders))
 	seenNames := make(map[string]struct{}, len(c.Senders))
 	for i, sender := range c.Senders {
 		address := strings.TrimSpace(sender.Address)
@@ -197,13 +202,17 @@ func (c Config) Validate() error {
 		if address == "" {
 			return fmt.Errorf("senders[%d].address is required", i)
 		}
+		ip := senderIP(address)
+		if !ip.IsValid() {
+			return fmt.Errorf("senders[%d].address must be an IP literal", i)
+		}
 		if name == "" {
 			return fmt.Errorf("senders[%d].name is required", i)
 		}
-		if _, found := seenAddresses[address]; found {
-			return fmt.Errorf("senders[%d].address duplicates %q", i, address)
+		if _, found := seenAddresses[ip]; found {
+			return fmt.Errorf("senders[%d].address duplicates an earlier sender address", i)
 		}
-		seenAddresses[address] = struct{}{}
+		seenAddresses[ip] = struct{}{}
 		key := sendername.Key(name)
 		if key == sendername.Unknown {
 			return fmt.Errorf("senders[%d].name %q is reserved", i, name)
@@ -216,12 +225,47 @@ func (c Config) Validate() error {
 	return nil
 }
 
+func validateEndpoint(endpoint, protocol string) error {
+	// A bare gRPC endpoint is a TLS target, not a URL. Parse its authority
+	// with the same URL checks without rewriting the configured endpoint.
+	bareGRPC := protocol == "grpc" && !strings.Contains(endpoint, "://")
+	if bareGRPC {
+		endpoint = "https://" + endpoint
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		if protocol == "grpc" {
+			return fmt.Errorf("otlp.endpoint must be a host with optional port or an http:// or https:// URL")
+		}
+		return fmt.Errorf("otlp.endpoint must be an http:// or https:// URL with a host")
+	}
+	if u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(endpoint, "#") {
+		return fmt.Errorf("otlp.endpoint must not contain user information, a query, or a fragment")
+	}
+	if protocol == "grpc" && u.Path != "" && (bareGRPC || u.Path != "/") {
+		return fmt.Errorf("otlp.endpoint for gRPC must contain only a host and optional port")
+	}
+	return nil
+}
+
+func senderIP(address string) netip.Addr {
+	ip, err := netip.ParseAddr(address)
+	if err != nil || ip.Zone() != "" {
+		return netip.Addr{}
+	}
+	// UDP sources are rendered by net.IP.String(), which also unmaps IPv4.
+	return ip.Unmap()
+}
+
 // SenderName returns the bounded configured sender name for address. Unknown
 // sources intentionally collapse to one value to prevent metric cardinality.
 func (c Config) SenderName(address string) string {
-	address = strings.TrimSpace(address)
+	ip := senderIP(strings.TrimSpace(address))
+	if !ip.IsValid() {
+		return sendername.Unknown
+	}
 	for _, sender := range c.Senders {
-		if strings.TrimSpace(sender.Address) == address {
+		if senderIP(strings.TrimSpace(sender.Address)) == ip {
 			return strings.TrimSpace(sender.Name)
 		}
 	}

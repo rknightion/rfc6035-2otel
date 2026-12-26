@@ -30,10 +30,10 @@
                       "group": "loki",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "sum(count_over_time({service_name=\"rfc6035-2otel\",service_instance_id=~\"$site\"} | event_name=`rfc6035.report.received` | rfc6035_sender_name=~\"$sender\" [$__range]))",
+                        "expr": "sum(count_over_time({service_name=~`${service_name:regex}`,service_instance_id=~\"$site\"} | event_name=`rfc6035.report.received` | rfc6035_sender_name=~\"$sender\" [$__range]))",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "Received reports",
                         "range": false,
                         "refId": "A"
                       },
@@ -47,7 +47,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Counts received report logs in the selected time range, not an estimate from metrics.",
           "id": 101,
           "links": [],
           "title": "exact reports in selected range",
@@ -57,6 +57,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No data",
                   "unit": "short"
                 },
                 "overrides": []
@@ -88,10 +89,10 @@
                       "group": "loki",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "count(sum by (rfc6035_sender_name) (count_over_time({service_name=\"rfc6035-2otel\",service_instance_id=~\"$site\"} | event_name=`rfc6035.report.received` | rfc6035_sender_name=~\"$sender\" [$__range])))",
+                        "expr": "count(sum by (rfc6035_sender_name) (count_over_time({service_name=~`${service_name:regex}`,service_instance_id=~\"$site\"} | event_name=`rfc6035.report.received` | rfc6035_sender_name=~\"$sender\" [$__range])))",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "Reporting sender names",
                         "range": false,
                         "refId": "A"
                       },
@@ -105,7 +106,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Counts distinct sender names with a received report log in the selected range. Unconfigured senders share one name.",
           "id": 102,
           "links": [],
           "title": "reporting handsets",
@@ -115,6 +116,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No data",
                   "unit": "short"
                 },
                 "overrides": []
@@ -149,7 +151,7 @@
                         "expr": "(sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_lq_sum{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range])) / sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_lq_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_lq_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range])) > 0",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": false,
                         "refId": "A"
                       },
@@ -163,13 +165,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Mean listening quality score by site, sender and report side for the selected range. Higher is better.",
           "id": 103,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "mean MOS LQ",
@@ -179,13 +181,34 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "color": {
+                    "mode": "thresholds"
+                  },
                   "links": [
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "red",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 3.5
+                      },
+                      {
+                        "color": "green",
+                        "value": 4.0
+                      }
+                    ]
+                  },
                   "unit": "none"
                 },
                 "overrides": []
@@ -220,7 +243,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_lq_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_lq_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range])) > 0",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": false,
                         "refId": "A"
                       },
@@ -234,13 +257,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "95th percentile listening quality score for the selected range. This is the upper tail of reported scores, not the worst calls.",
           "id": 104,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "p95 MOS LQ",
@@ -250,13 +273,34 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "color": {
+                    "mode": "thresholds"
+                  },
                   "links": [
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "red",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 3.5
+                      },
+                      {
+                        "color": "green",
+                        "value": 4.0
+                      }
+                    ]
+                  },
                   "unit": "none"
                 },
                 "overrides": []
@@ -291,7 +335,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_packet_loss_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_packet_loss_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range])) > 0",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": false,
                         "refId": "A"
                       },
@@ -305,13 +349,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "95th percentile network packet loss in the selected range, by site, sender and report side.",
           "id": 105,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "p95 packet loss",
@@ -321,13 +365,34 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "color": {
+                    "mode": "thresholds"
+                  },
                   "links": [
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 0.01
+                      },
+                      {
+                        "color": "red",
+                        "value": 0.05
+                      }
+                    ]
+                  },
                   "unit": "percentunit"
                 },
                 "overrides": []
@@ -362,7 +427,7 @@
                         "expr": "sum(increase(rfc6035_2otel_reports_total{rfc6035_sender_name=\"unknown\",service_instance_id=~\"$site\"}[$__range]))",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "Unknown-sender reports",
                         "range": false,
                         "refId": "A"
                       },
@@ -376,7 +441,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Reports from UDP source addresses absent from the sender registry for the selected sites and time range.",
           "id": 106,
           "links": [],
           "title": "unknown-sender reports",
@@ -386,6 +451,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No data",
                   "unit": "short"
                 },
                 "overrides": []
@@ -420,7 +486,7 @@
                         "expr": "sum((increase(otel_sdk_exporter_log_exported_total{error_type!=\"\",service_instance_id=~\"$site\"}[$__range]) or increase(otel_sdk_exporter_metric_data_point_exported_total{error_type!=\"\",service_instance_id=~\"$site\"}[$__range])) and on (job, service_instance_id) last_over_time(rfc6035_2otel_build_info[$__range]))",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "Failed exports",
                         "range": false,
                         "refId": "A"
                       },
@@ -434,7 +500,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Failed log records and metric data points from this collector in the selected range.",
           "id": 107,
           "links": [],
           "title": "export failures",
@@ -444,6 +510,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No data",
                   "unit": "short"
                 },
                 "overrides": []
@@ -478,7 +545,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_round_trip_delay_seconds_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_round_trip_delay_seconds_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range])) > 0",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": false,
                         "refId": "A"
                       },
@@ -492,13 +559,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "95th percentile round-trip delay for the selected range, by site, sender and report side.",
           "id": 108,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "p95 RTT",
@@ -508,13 +575,34 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "color": {
+                    "mode": "thresholds"
+                  },
                   "links": [
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 0.15
+                      },
+                      {
+                        "color": "red",
+                        "value": 0.3
+                      }
+                    ]
+                  },
                   "unit": "s"
                 },
                 "overrides": []
@@ -549,7 +637,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side, rfc6035_jitter_kind) (increase(rfc6035_call_jitter_seconds_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side, rfc6035_jitter_kind) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side, rfc6035_jitter_kind) (increase(rfc6035_call_jitter_seconds_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range])) > 0",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}} / {{rfc6035_jitter_kind}}",
                         "range": false,
                         "refId": "A"
                       },
@@ -563,13 +651,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "95th percentile jitter for the selected range. Interarrival and mean absolute jitter are separate series.",
           "id": 109,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "p95 jitter",
@@ -579,13 +667,34 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "color": {
+                    "mode": "thresholds"
+                  },
                   "links": [
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 0.02
+                      },
+                      {
+                        "color": "red",
+                        "value": 0.05
+                      }
+                    ]
+                  },
                   "unit": "s"
                 },
                 "overrides": []
@@ -620,7 +729,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_lq_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_lq_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range])) > 0",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": false,
                         "refId": "A"
                       },
@@ -634,13 +743,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Compare 95th percentile listening quality scores between reporting handsets and report sides.",
           "id": 110,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "per-handset quality",
@@ -650,13 +759,34 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "color": {
+                    "mode": "thresholds"
+                  },
                   "links": [
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "red",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 3.5
+                      },
+                      {
+                        "color": "green",
+                        "value": 4.0
+                      }
+                    ]
+                  },
                   "unit": "none"
                 },
                 "overrides": []
@@ -691,7 +821,7 @@
                         "expr": "(sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_lq_sum{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h])) / sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_lq_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_lq_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h])) > 0",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "Mean: {{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": true,
                         "refId": "A"
                       },
@@ -717,7 +847,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_lq_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_lq_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h])) > 0",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "p95: {{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": true,
                         "refId": "B"
                       },
@@ -731,13 +861,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Rolling 24-hour mean and 95th percentile listening quality scores. Higher is better.",
           "id": 201,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "MOS LQ mean and p95",
@@ -747,13 +877,36 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "custom": {
+                    "thresholdsStyle": {
+                      "mode": "line"
+                    }
+                  },
                   "links": [
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "red",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 3.5
+                      },
+                      {
+                        "color": "green",
+                        "value": 4.0
+                      }
+                    ]
+                  },
                   "unit": "none"
                 },
                 "overrides": []
@@ -788,7 +941,7 @@
                         "expr": "(sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_cq_sum{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h])) / sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_cq_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_cq_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h])) > 0",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "Mean: {{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": true,
                         "refId": "A"
                       },
@@ -814,7 +967,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_cq_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_mos_cq_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h])) > 0",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "p95: {{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": true,
                         "refId": "B"
                       },
@@ -828,13 +981,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Rolling 24-hour mean and 95th percentile conversational quality scores. Higher is better.",
           "id": 202,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "MOS CQ mean and p95",
@@ -844,13 +997,36 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "custom": {
+                    "thresholdsStyle": {
+                      "mode": "line"
+                    }
+                  },
                   "links": [
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "red",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 3.5
+                      },
+                      {
+                        "color": "green",
+                        "value": 4.0
+                      }
+                    ]
+                  },
                   "unit": "none"
                 },
                 "overrides": []
@@ -885,7 +1061,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_packet_loss_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_packet_loss_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h])) > 0",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": true,
                         "refId": "A"
                       },
@@ -899,13 +1075,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Rolling 24-hour 95th percentile network packet loss. No series appears until there are samples.",
           "id": 203,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "packet loss p95",
@@ -915,13 +1091,36 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "custom": {
+                    "thresholdsStyle": {
+                      "mode": "line"
+                    }
+                  },
                   "links": [
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 0.01
+                      },
+                      {
+                        "color": "red",
+                        "value": 0.05
+                      }
+                    ]
+                  },
                   "unit": "percentunit"
                 },
                 "overrides": []
@@ -956,7 +1155,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side, rfc6035_jitter_kind) (increase(rfc6035_call_jitter_seconds_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side, rfc6035_jitter_kind) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side, rfc6035_jitter_kind) (increase(rfc6035_call_jitter_seconds_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h])) > 0",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}} / {{rfc6035_jitter_kind}}",
                         "range": true,
                         "refId": "A"
                       },
@@ -970,13 +1169,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Rolling 24-hour 95th percentile jitter, separated by measurement kind and report side.",
           "id": 204,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "jitter p95 by kind",
@@ -986,13 +1185,36 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "custom": {
+                    "thresholdsStyle": {
+                      "mode": "line"
+                    }
+                  },
                   "links": [
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 0.02
+                      },
+                      {
+                        "color": "red",
+                        "value": 0.05
+                      }
+                    ]
+                  },
                   "unit": "s"
                 },
                 "overrides": []
@@ -1027,7 +1249,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_round_trip_delay_seconds_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_round_trip_delay_seconds_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h])) > 0",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": true,
                         "refId": "A"
                       },
@@ -1041,13 +1263,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Rolling 24-hour 95th percentile round-trip delay. Higher values mean longer round trips.",
           "id": 205,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "RTT p95",
@@ -1057,13 +1279,36 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "custom": {
+                    "thresholdsStyle": {
+                      "mode": "line"
+                    }
+                  },
                   "links": [
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 0.15
+                      },
+                      {
+                        "color": "red",
+                        "value": 0.3
+                      }
+                    ]
+                  },
                   "unit": "s"
                 },
                 "overrides": []
@@ -1098,7 +1343,7 @@
                         "expr": "sum by (service_instance_id, rfc6035_sender_name) (increase(rfc6035_2otel_reports_total{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[24h]))",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}}",
                         "range": true,
                         "refId": "A"
                       },
@@ -1112,13 +1357,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Estimated reports per site and sender in a rolling 24-hour window, from the report counter.",
           "id": 206,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "report volume",
@@ -1132,9 +1377,10 @@
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
                   "unit": "short"
                 },
                 "overrides": []
@@ -1166,7 +1412,7 @@
                       "group": "loki",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "{service_name=\"rfc6035-2otel\",service_instance_id=~\"$site\"} | event_name=\"rfc6035.report.received\" | rfc6035_sender_name=~\"$sender\"",
+                        "expr": "{service_name=~`${service_name:regex}`,service_instance_id=~\"$site\"} | event_name=\"rfc6035.report.received\" | rfc6035_sender_name=~\"$sender\"",
                         "format": "logs",
                         "instant": false,
                         "legendFormat": "",
@@ -1183,7 +1429,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Received report logs for the selected log service, sites, senders and time range.",
           "id": 301,
           "links": [],
           "title": "raw RFC 6035 reports",
@@ -1227,7 +1473,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_r_factor_lq_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_r_factor_lq_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range])) > 0",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": false,
                         "refId": "A"
                       },
@@ -1241,13 +1487,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "95th percentile listening R-factor in the selected range. Higher scores indicate better listening quality.",
           "id": 401,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "R-factor LQ p95",
@@ -1261,9 +1507,10 @@
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
                   "unit": "none"
                 },
                 "overrides": []
@@ -1298,7 +1545,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_r_factor_cq_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_r_factor_cq_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range])) > 0",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": false,
                         "refId": "A"
                       },
@@ -1312,13 +1559,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "95th percentile conversational R-factor in the selected range. Higher scores indicate better conversational quality.",
           "id": 402,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "R-factor CQ p95",
@@ -1332,9 +1579,10 @@
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
                   "unit": "none"
                 },
                 "overrides": []
@@ -1369,7 +1617,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_discard_rate_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_discard_rate_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range])) > 0",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": false,
                         "refId": "A"
                       },
@@ -1383,13 +1631,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "95th percentile jitter-buffer discard rate for the selected range, separate from network packet loss.",
           "id": 403,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "discard rate p95",
@@ -1399,13 +1647,34 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "color": {
+                    "mode": "thresholds"
+                  },
                   "links": [
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 0.01
+                      },
+                      {
+                        "color": "red",
+                        "value": 0.05
+                      }
+                    ]
+                  },
                   "unit": "percentunit"
                 },
                 "overrides": []
@@ -1440,7 +1709,7 @@
                         "expr": "sum by (rfc6035_report_dialect, rfc6035_report_type, rfc6035_sender_name) (rate(rfc6035_2otel_reports_total{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[5m]))",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "{{rfc6035_report_dialect}} / {{rfc6035_report_type}} / {{rfc6035_sender_name}}",
                         "range": true,
                         "refId": "A"
                       },
@@ -1454,7 +1723,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Report rate by SIP report dialect for the selected sites and senders, using a five-minute rate.",
           "id": 404,
           "links": [],
           "title": "reports by dialect",
@@ -1464,7 +1733,8 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
-                  "unit": "short"
+                  "noValue": "No data",
+                  "unit": "ops"
                 },
                 "overrides": []
               },
@@ -1498,7 +1768,7 @@
                         "expr": "sum by (rfc6035_report_type) (increase(rfc6035_2otel_reports_total{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range]))",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "{{rfc6035_report_type}}",
                         "range": false,
                         "refId": "A"
                       },
@@ -1512,7 +1782,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Estimated number of reports for each report type in the selected range, from the report counter.",
           "id": 405,
           "links": [],
           "title": "reports by type",
@@ -1522,6 +1792,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No data",
                   "unit": "short"
                 },
                 "overrides": []
@@ -1556,7 +1827,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side, rfc6035_jitter_kind) (increase(rfc6035_call_jitter_seconds_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side, rfc6035_jitter_kind) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side, rfc6035_jitter_kind) (increase(rfc6035_call_jitter_seconds_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range])) > 0",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}} / {{rfc6035_jitter_kind}}",
                         "range": false,
                         "refId": "A"
                       },
@@ -1570,29 +1841,50 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Compare 95th percentile jitter at the local and remote endpoints for each handset and jitter kind.",
           "id": 406,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
-          "title": "quality by endpoint side",
+          "title": "p95 jitter by endpoint side",
           "vizConfig": {
             "group": "bargauge",
             "kind": "VizConfig",
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "color": {
+                    "mode": "thresholds"
+                  },
                   "links": [
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 0.02
+                      },
+                      {
+                        "color": "red",
+                        "value": 0.05
+                      }
+                    ]
+                  },
                   "unit": "s"
                 },
                 "overrides": []
@@ -1627,7 +1919,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_one_way_delay_seconds_bucket{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range]))) and on (service_instance_id, rfc6035_sender_name, rfc6035_report_side) sum by (service_instance_id, rfc6035_sender_name, rfc6035_report_side) (increase(rfc6035_call_one_way_delay_seconds_count{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[$__range])) > 0",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}} / {{rfc6035_sender_name}} / {{rfc6035_report_side}}",
                         "range": false,
                         "refId": "A"
                       },
@@ -1641,13 +1933,13 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "95th percentile one-way delay in the selected range. This row appears only when the selection has this metric.",
           "id": 407,
           "links": [
             {
               "targetBlank": false,
               "title": "Open raw reports",
-              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+              "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&${site:queryparam}&${sender:queryparam}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
             }
           ],
           "title": "one-way delay p95",
@@ -1661,9 +1953,10 @@
                     {
                       "targetBlank": false,
                       "title": "Open matching raw reports",
-                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+                      "url": "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}&var-site=${__field.labels.service_instance_id}&var-sender=${__field.labels.rfc6035_sender_name}&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
                     }
                   ],
+                  "noValue": "No data",
                   "unit": "s"
                 },
                 "overrides": []
@@ -1712,7 +2005,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Collector version, revision, build date and Go version for each selected instance.",
           "id": 501,
           "links": [],
           "title": "build info",
@@ -1756,7 +2049,7 @@
                         "expr": "sum by (rfc6035_2otel_datagram_outcome) (rate(rfc6035_2otel_datagrams_total{service_instance_id=~\"$site\"}[5m]))",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "{{rfc6035_2otel_datagram_outcome}}",
                         "range": true,
                         "refId": "A"
                       },
@@ -1770,7 +2063,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Per-second rate of accepted, rejected and malformed SIP datagrams. Malformed includes oversized datagrams.",
           "id": 502,
           "links": [],
           "title": "datagrams by outcome",
@@ -1780,6 +2073,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No data",
                   "unit": "ops"
                 },
                 "overrides": []
@@ -1814,7 +2108,7 @@
                         "expr": "sum by (rfc6035_report_dialect, rfc6035_report_type, rfc6035_sender_name) (rate(rfc6035_2otel_reports_total{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[5m]))",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "{{rfc6035_report_dialect}} / {{rfc6035_report_type}} / {{rfc6035_sender_name}}",
                         "range": true,
                         "refId": "A"
                       },
@@ -1828,7 +2122,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Per-second rate of parsed reports by dialect, report type and sender name.",
           "id": 503,
           "links": [],
           "title": "reports by dialect, type, and sender",
@@ -1838,6 +2132,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No data",
                   "unit": "ops"
                 },
                 "overrides": []
@@ -1872,7 +2167,7 @@
                         "expr": "sum by (io_m7kni_exporter_collector_name, error_type) ((rate(io_m7kni_exporter_collector_errors_total{service_instance_id=~\"$site\"}[5m])) and on (job, service_instance_id) last_over_time(rfc6035_2otel_build_info[5m]))",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "{{io_m7kni_exporter_collector_name}} / {{error_type}}",
                         "range": true,
                         "refId": "A"
                       },
@@ -1886,7 +2181,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Per-second rate of report collection errors from this collector, grouped by error type.",
           "id": 504,
           "links": [],
           "title": "collector errors by error type",
@@ -1896,6 +2191,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No data",
                   "unit": "ops"
                 },
                 "overrides": []
@@ -1930,7 +2226,7 @@
                         "expr": "sum by (rfc6035_sender_name) (rate(rfc6035_2otel_duplicates_total{service_instance_id=~\"$site\", rfc6035_sender_name=~\"$sender\"}[5m]))",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "{{rfc6035_sender_name}}",
                         "range": true,
                         "refId": "A"
                       },
@@ -1944,7 +2240,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Per-second rate of SIP retransmissions served from the deduplication cache, by sender.",
           "id": 505,
           "links": [],
           "title": "duplicates by sender",
@@ -1954,6 +2250,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No data",
                   "unit": "ops"
                 },
                 "overrides": []
@@ -1988,7 +2285,7 @@
                         "expr": "sum by (rfc6035_response_status_code) (rate(rfc6035_2otel_responses_total{service_instance_id=~\"$site\"}[5m]))",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "SIP {{rfc6035_response_status_code}}",
                         "range": true,
                         "refId": "A"
                       },
@@ -2002,7 +2299,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Per-second rate of SIP replies successfully sent, grouped by status code.",
           "id": 506,
           "links": [],
           "title": "SIP responses by status",
@@ -2012,6 +2309,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No data",
                   "unit": "ops"
                 },
                 "overrides": []
@@ -2046,7 +2344,7 @@
                         "expr": "rfc6035_2otel_dedupe_cache_usage{service_instance_id=~\"$site\"}",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "{{service_instance_id}}",
                         "range": true,
                         "refId": "A"
                       },
@@ -2060,7 +2358,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Current retransmission cache entries for each selected collector instance.",
           "id": 507,
           "links": [],
           "title": "dedupe cache usage",
@@ -2070,6 +2368,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No data",
                   "unit": "short"
                 },
                 "overrides": []
@@ -2104,7 +2403,7 @@
                         "expr": "histogram_quantile(0.95, sum by (le, io_m7kni_exporter_collector_name, error_type) ((rate(io_m7kni_exporter_collector_duration_seconds_bucket{service_instance_id=~\"$site\"}[5m])) and on (job, service_instance_id) last_over_time(rfc6035_2otel_build_info[5m])))",
                         "format": "time_series",
                         "instant": false,
-                        "legendFormat": "",
+                        "legendFormat": "{{io_m7kni_exporter_collector_name}} / {{error_type}}",
                         "range": true,
                         "refId": "A"
                       },
@@ -2118,7 +2417,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "95th percentile time to process incoming reports, over a rolling five-minute window.",
           "id": 508,
           "links": [],
           "title": "report collection duration p95",
@@ -2128,6 +2427,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No data",
                   "unit": "s"
                 },
                 "overrides": []
@@ -2162,7 +2462,7 @@
                         "expr": "sum by (service_instance_id, otel_component_type) ((increase(otel_sdk_exporter_log_exported_total{error_type!=\"\",service_instance_id=~\"$site\"}[$__range])) and on (job, service_instance_id) last_over_time(rfc6035_2otel_build_info[$__range]))",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "Logs: {{service_instance_id}} / {{otel_component_type}}",
                         "range": false,
                         "refId": "A"
                       },
@@ -2188,7 +2488,7 @@
                         "expr": "sum by (service_instance_id, otel_component_type) ((increase(otel_sdk_exporter_metric_data_point_exported_total{error_type!=\"\",service_instance_id=~\"$site\"}[$__range])) and on (job, service_instance_id) last_over_time(rfc6035_2otel_build_info[$__range]))",
                         "format": "time_series",
                         "instant": true,
-                        "legendFormat": "",
+                        "legendFormat": "Metrics: {{service_instance_id}} / {{otel_component_type}}",
                         "range": false,
                         "refId": "B"
                       },
@@ -2202,7 +2502,7 @@
               "transformations": []
             }
           },
-          "description": "",
+          "description": "Failed log records and metric data points in the selected range, shown separately by site and exporter type.",
           "id": 509,
           "links": [],
           "title": "export failures by signal",
@@ -2212,6 +2512,7 @@
             "spec": {
               "fieldConfig": {
                 "defaults": {
+                  "noValue": "No data",
                   "unit": "short"
                 },
                 "overrides": []
@@ -2886,6 +3187,21 @@
           "pluginId": "loki",
           "refresh": "onDashboardLoad",
           "regex": "",
+          "skipUrlSync": false
+        }
+      },
+      {
+        "kind": "TextVariable",
+        "spec": {
+          "current": {
+            "text": "rfc6035-2otel",
+            "value": "rfc6035-2otel"
+          },
+          "description": "Match the collector's configured service.name for report logs.",
+          "hide": "dontHide",
+          "label": "Log service name",
+          "name": "service_name",
+          "query": "rfc6035-2otel",
           "skipUrlSync": false
         }
       },

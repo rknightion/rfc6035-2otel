@@ -1,14 +1,18 @@
 package sip
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -19,9 +23,11 @@ func TestListenerSurvivesHostileDatagramsAndDeduplicates(t *testing.T) {
 	}
 	defer func() { _ = server.Close() }()
 	var handled atomic.Int32
+	var logs bytes.Buffer
 	observer := &recordingObserver{}
 	listener, err := New(Config{
 		MaxDatagram: 256,
+		Logger:      slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Handler:     func(_ context.Context, _ Publish) { handled.Add(1) },
 		Observer:    observer,
 		SenderName: func(address string) string {
@@ -75,6 +81,44 @@ func TestListenerSurvivesHostileDatagramsAndDeduplicates(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("listener did not stop after cancellation")
 	}
+	for _, reason := range []string{"oversized", "malformed"} {
+		if !strings.Contains(logs.String(), `"reason":"`+reason+`"`) {
+			t.Errorf("no debug diagnostic for %s datagram: %s", reason, &logs)
+		}
+	}
+}
+
+func TestMalformedDiagnosticsAreBoundedAndDoNotLogDatagramContent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var logs bytes.Buffer
+		listener, err := New(Config{
+			Logger: slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 8 {
+			listener.handleDatagram(t.Context(), nil, nil, []byte("datagram-payload"))
+		}
+		if got := bytes.Count(logs.Bytes(), []byte("\n")); got != 1 {
+			t.Fatalf("during a burst logged %d diagnostics, want 1", got)
+		}
+		time.Sleep(time.Second)
+		listener.handleDatagram(t.Context(), nil, nil, []byte("datagram-payload"))
+		lines := bytes.Split(bytes.TrimSpace(logs.Bytes()), []byte("\n"))
+		if len(lines) != 2 {
+			t.Fatalf("after a second logged %d diagnostics, want 2", len(lines))
+		}
+		for _, line := range lines {
+			var fields map[string]any
+			if err := json.Unmarshal(line, &fields); err != nil {
+				t.Fatal(err)
+			}
+			if fields["reason"] != "malformed" || fields["level"] != "DEBUG" || len(fields) != 4 || bytes.Contains(line, []byte("datagram-payload")) {
+				t.Errorf("unexpected diagnostic: %s", line)
+			}
+		}
+	})
 }
 
 type recordingObserver struct {
@@ -132,8 +176,12 @@ func TestListenerRejectsWrongPublishShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = server.Close() }()
+	var logs bytes.Buffer
 	observer := &recordingObserver{}
-	listener, err := New(Config{Observer: observer})
+	listener, err := New(Config{
+		Observer: observer,
+		Logger:   slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,6 +192,11 @@ func TestListenerRejectsWrongPublishShape(t *testing.T) {
 		cancel()
 		if err := <-done; err != nil {
 			t.Errorf("Serve returned %v", err)
+		}
+		for _, status := range []string{"405", "415", "489"} {
+			if !strings.Contains(logs.String(), `"status":`+status) {
+				t.Errorf("no debug diagnostic for SIP status %s: %s", status, &logs)
+			}
 		}
 	}()
 	client, err := net.DialUDP("udp", nil, server.LocalAddr().(*net.UDPAddr))

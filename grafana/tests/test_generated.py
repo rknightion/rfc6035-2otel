@@ -44,7 +44,7 @@ class GeneratedArtefactTests(unittest.TestCase):
         }
         self.assertEqual(
             set(variables),
-            {"ds_prometheus", "ds_loki", "site", "sender", "has_one_way_delay"},
+            {"ds_prometheus", "ds_loki", "service_name", "site", "sender", "has_one_way_delay"},
         )
         self.assertEqual(variables["ds_prometheus"]["spec"]["pluginId"], "prometheus")
         self.assertEqual(
@@ -67,6 +67,18 @@ class GeneratedArtefactTests(unittest.TestCase):
             delayed["query"]["spec"]["query"],
             'label_values(rfc6035_call_one_way_delay_seconds_count{service_instance_id=~"$site",rfc6035_sender_name=~"$sender"}, __name__)',
         )
+
+    def test_dashboard_panels_have_descriptions_and_loki_uses_the_service_filter(self):
+        spec = build_dashboard.render()["spec"]
+        for element in spec["elements"].values():
+            panel = element["spec"]
+            with self.subTest(panel=panel["id"]):
+                self.assertTrue(panel["description"].strip(), "panel description is empty")
+                for query in panel["data"]["spec"]["queries"]:
+                    model = query["spec"]["query"]
+                    if model["group"] == "loki":
+                        self.assertIn("${service_name:regex}", model["spec"]["expr"])
+                        self.assertNotIn('service_name="rfc6035-2otel"', model["spec"]["expr"])
 
     def test_panel_registry_is_stable_and_quality_queries_keep_link_dimensions(self):
         dashboard = build_dashboard.render()

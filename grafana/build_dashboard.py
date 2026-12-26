@@ -14,20 +14,32 @@ SIGNALS_END = "<!-- END GENERATED SIGNAL CATALOG -->"
 
 PROMETHEUS = "${ds_prometheus}"
 LOKI = "${ds_loki}"
+DEFAULT_SERVICE = "rfc6035-2otel"
+LOG_FILTER = 'service_name=~`${service_name:regex}`,service_instance_id=~"$site"'
+SENDER_LEGEND = "{{service_instance_id}} / {{rfc6035_sender_name}}"
+QUALITY_LEGEND = SENDER_LEGEND + " / {{rfc6035_report_side}}"
+JITTER_LEGEND = QUALITY_LEGEND + " / {{rfc6035_jitter_kind}}"
 QUALITY_LABELS = "service_instance_id, rfc6035_sender_name, rfc6035_report_side"
 QUALITY_FILTER = 'service_instance_id=~"$site", rfc6035_sender_name=~"$sender"'
 TREND_WINDOW = "24h"
+
+# Display guides, not alert rules. The values are in the exported units:
+# MOS score, loss/discard fraction, and seconds for jitter and RTT.
+MOS_THRESHOLDS = ((None, "red"), (3.5, "orange"), (4.0, "green"))
+LOSS_THRESHOLDS = ((None, "green"), (0.01, "orange"), (0.05, "red"))
+JITTER_THRESHOLDS = ((None, "green"), (0.02, "orange"), (0.05, "red"))
+RTT_THRESHOLDS = ((None, "green"), (0.15, "orange"), (0.3, "red"))
 SHARED_PREFIXES = ("io.m7kni.", "otel.sdk.")
 RAW_REPORTS_URL = (
     "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}"
     "&var-site=${__field.labels.service_instance_id}"
     "&var-sender=${__field.labels.rfc6035_sender_name}"
-    "&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+    "&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
 )
 RAW_REPORTS_FALLBACK_URL = (
     "/d/rfc6035-2otel?dtab=Raw-Reports&${__url_time_range}"
     "&${site:queryparam}&${sender:queryparam}"
-    "&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
+    "&${service_name:queryparam}&${ds_prometheus:queryparam}&${ds_loki:queryparam}"
 )
 
 
@@ -113,7 +125,7 @@ def query_variable(name: str, label: str, query: str, *, hidden: bool = False) -
 
 
 def data_query(
-    datasource: str, expr: str, *, ref_id: str, instant: bool = False, fmt: str = "time_series"
+    datasource: str, expr: str, *, ref_id: str, instant: bool, fmt: str, legend: str
 ) -> dict:
     return {
         "kind": "DataQuery",
@@ -125,7 +137,7 @@ def data_query(
             "refId": ref_id,
             "instant": instant,
             "range": not instant,
-            "legendFormat": "",
+            "legendFormat": legend,
             "format": fmt,
         },
     }
@@ -138,6 +150,7 @@ def panel_query(
     ref_id: str = "A",
     instant: bool = False,
     fmt: str = "time_series",
+    legend: str = "",
 ) -> dict:
     return {
         "kind": "PanelQuery",
@@ -145,7 +158,9 @@ def panel_query(
             "refId": ref_id,
             "hidden": False,
             "datasource": {"uid": datasource},
-            "query": data_query(datasource, expr, ref_id=ref_id, instant=instant, fmt=fmt),
+            "query": data_query(
+                datasource, expr, ref_id=ref_id, instant=instant, fmt=fmt, legend=legend
+            ),
         },
     }
 
@@ -162,13 +177,25 @@ def panel(
     key: str,
     queries: list[dict],
     *,
+    description: str,
     viz: str = "timeseries",
     unit: str = "short",
-    description: str = "",
     field_link: bool = False,
+    thresholds: tuple[tuple[float | None, str], ...] = (),
 ) -> tuple[str, dict]:
     panel_id, title, _ = PANEL_REGISTRY[key]
     defaults: dict = {"unit": unit}
+    if viz not in {"logs", "table"}:
+        defaults["noValue"] = "No data"
+    if thresholds:
+        defaults["thresholds"] = {
+            "mode": "absolute",
+            "steps": [{"value": value, "color": color} for value, color in thresholds],
+        }
+        if viz == "timeseries":
+            defaults["custom"] = {"thresholdsStyle": {"mode": "line"}}
+        else:
+            defaults["color"] = {"mode": "thresholds"}
     if field_link:
         defaults["links"] = [
             {"title": "Open matching raw reports", "url": RAW_REPORTS_URL, "targetBlank": False}
@@ -298,10 +325,12 @@ def render() -> dict:
                 [
                     panel_query(
                         LOKI,
-                        'sum(count_over_time({service_name="rfc6035-2otel",service_instance_id=~"$site"} | event_name=`rfc6035.report.received` | rfc6035_sender_name=~"$sender" [$__range]))',
+                        f'sum(count_over_time({{{LOG_FILTER}}} | event_name=`rfc6035.report.received` | rfc6035_sender_name=~"$sender" [$__range]))',
                         instant=True,
+                        legend="Received reports",
                     )
                 ],
+                description="Counts received report logs in the selected time range, not an estimate from metrics.",
                 viz="stat",
                 unit="short",
             ),
@@ -310,10 +339,12 @@ def render() -> dict:
                 [
                     panel_query(
                         LOKI,
-                        'count(sum by (rfc6035_sender_name) (count_over_time({service_name="rfc6035-2otel",service_instance_id=~"$site"} | event_name=`rfc6035.report.received` | rfc6035_sender_name=~"$sender" [$__range])))',
+                        f'count(sum by (rfc6035_sender_name) (count_over_time({{{LOG_FILTER}}} | event_name=`rfc6035.report.received` | rfc6035_sender_name=~"$sender" [$__range])))',
                         instant=True,
+                        legend="Reporting sender names",
                     )
                 ],
+                description="Counts distinct sender names with a received report log in the selected range. Unconfigured senders share one name.",
                 viz="stat",
                 unit="short",
             ),
@@ -324,8 +355,11 @@ def render() -> dict:
                         PROMETHEUS,
                         quality_mean(metrics["rfc6035.call.mos_lq"]["prometheus"]),
                         instant=True,
+                        legend=QUALITY_LEGEND,
                     )
                 ],
+                description="Mean listening quality score by site, sender and report side for the selected range. Higher is better.",
+                thresholds=MOS_THRESHOLDS,
                 viz="stat",
                 unit="none",
                 field_link=True,
@@ -337,8 +371,11 @@ def render() -> dict:
                         PROMETHEUS,
                         quality_p95(metrics["rfc6035.call.mos_lq"]["prometheus"]),
                         instant=True,
+                        legend=QUALITY_LEGEND,
                     )
                 ],
+                description="95th percentile listening quality score for the selected range. This is the upper tail of reported scores, not the worst calls.",
+                thresholds=MOS_THRESHOLDS,
                 viz="stat",
                 unit="none",
                 field_link=True,
@@ -350,8 +387,11 @@ def render() -> dict:
                         PROMETHEUS,
                         quality_p95(metrics["rfc6035.call.packet_loss"]["prometheus"]),
                         instant=True,
+                        legend=QUALITY_LEGEND,
                     )
                 ],
+                description="95th percentile network packet loss in the selected range, by site, sender and report side.",
+                thresholds=LOSS_THRESHOLDS,
                 viz="stat",
                 unit="percentunit",
                 field_link=True,
@@ -363,8 +403,10 @@ def render() -> dict:
                         PROMETHEUS,
                         f'sum(increase({metrics["rfc6035_2otel.reports"]["prometheus"]}{{rfc6035_sender_name="unknown",service_instance_id=~"$site"}}[$__range]))',
                         instant=True,
+                        legend="Unknown-sender reports",
                     )
                 ],
+                description="Reports from UDP source addresses absent from the sender registry for the selected sites and time range.",
                 viz="stat",
                 unit="short",
             ),
@@ -375,8 +417,10 @@ def render() -> dict:
                         PROMETHEUS,
                         f"sum({own_series(f'{failed_logs} or {failed_points}', '$__range')})",
                         instant=True,
+                        legend="Failed exports",
                     )
                 ],
+                description="Failed log records and metric data points from this collector in the selected range.",
                 viz="stat",
                 unit="short",
             ),
@@ -387,8 +431,11 @@ def render() -> dict:
                         PROMETHEUS,
                         quality_p95(metrics["rfc6035.call.round_trip_delay"]["prometheus"]),
                         instant=True,
+                        legend=QUALITY_LEGEND,
                     )
                 ],
+                description="95th percentile round-trip delay for the selected range, by site, sender and report side.",
+                thresholds=RTT_THRESHOLDS,
                 viz="stat",
                 unit="s",
                 field_link=True,
@@ -402,8 +449,11 @@ def render() -> dict:
                             metrics["rfc6035.call.jitter"]["prometheus"], "rfc6035_jitter_kind"
                         ),
                         instant=True,
+                        legend=JITTER_LEGEND,
                     )
                 ],
+                description="95th percentile jitter for the selected range. Interarrival and mean absolute jitter are separate series.",
+                thresholds=JITTER_THRESHOLDS,
                 viz="stat",
                 unit="s",
                 field_link=True,
@@ -415,8 +465,11 @@ def render() -> dict:
                         PROMETHEUS,
                         quality_p95(metrics["rfc6035.call.mos_lq"]["prometheus"]),
                         instant=True,
+                        legend=QUALITY_LEGEND,
                     )
                 ],
+                description="Compare 95th percentile listening quality scores between reporting handsets and report sides.",
+                thresholds=MOS_THRESHOLDS,
                 viz="bargauge",
                 unit="none",
                 field_link=True,
@@ -425,14 +478,19 @@ def render() -> dict:
                 "mos-lq-trend",
                 [
                     panel_query(
-                        PROMETHEUS, quality_trend_mean(metrics["rfc6035.call.mos_lq"]["prometheus"])
+                        PROMETHEUS,
+                        quality_trend_mean(metrics["rfc6035.call.mos_lq"]["prometheus"]),
+                        legend="Mean: " + QUALITY_LEGEND,
                     ),
                     panel_query(
                         PROMETHEUS,
                         quality_trend_p95(metrics["rfc6035.call.mos_lq"]["prometheus"]),
                         ref_id="B",
+                        legend="p95: " + QUALITY_LEGEND,
                     ),
                 ],
+                description="Rolling 24-hour mean and 95th percentile listening quality scores. Higher is better.",
+                thresholds=MOS_THRESHOLDS,
                 unit="none",
                 field_link=True,
             ),
@@ -440,14 +498,19 @@ def render() -> dict:
                 "mos-cq-trend",
                 [
                     panel_query(
-                        PROMETHEUS, quality_trend_mean(metrics["rfc6035.call.mos_cq"]["prometheus"])
+                        PROMETHEUS,
+                        quality_trend_mean(metrics["rfc6035.call.mos_cq"]["prometheus"]),
+                        legend="Mean: " + QUALITY_LEGEND,
                     ),
                     panel_query(
                         PROMETHEUS,
                         quality_trend_p95(metrics["rfc6035.call.mos_cq"]["prometheus"]),
                         ref_id="B",
+                        legend="p95: " + QUALITY_LEGEND,
                     ),
                 ],
+                description="Rolling 24-hour mean and 95th percentile conversational quality scores. Higher is better.",
+                thresholds=MOS_THRESHOLDS,
                 unit="none",
                 field_link=True,
             ),
@@ -457,8 +520,11 @@ def render() -> dict:
                     panel_query(
                         PROMETHEUS,
                         quality_trend_p95(metrics["rfc6035.call.packet_loss"]["prometheus"]),
+                        legend=QUALITY_LEGEND,
                     )
                 ],
+                description="Rolling 24-hour 95th percentile network packet loss. No series appears until there are samples.",
+                thresholds=LOSS_THRESHOLDS,
                 unit="percentunit",
                 field_link=True,
             ),
@@ -470,8 +536,11 @@ def render() -> dict:
                         quality_trend_p95(
                             metrics["rfc6035.call.jitter"]["prometheus"], "rfc6035_jitter_kind"
                         ),
+                        legend=JITTER_LEGEND,
                     )
                 ],
+                description="Rolling 24-hour 95th percentile jitter, separated by measurement kind and report side.",
+                thresholds=JITTER_THRESHOLDS,
                 unit="s",
                 field_link=True,
             ),
@@ -481,8 +550,11 @@ def render() -> dict:
                     panel_query(
                         PROMETHEUS,
                         quality_trend_p95(metrics["rfc6035.call.round_trip_delay"]["prometheus"]),
+                        legend=QUALITY_LEGEND,
                     )
                 ],
+                description="Rolling 24-hour 95th percentile round-trip delay. Higher values mean longer round trips.",
+                thresholds=RTT_THRESHOLDS,
                 unit="s",
                 field_link=True,
             ),
@@ -492,8 +564,10 @@ def render() -> dict:
                     panel_query(
                         PROMETHEUS,
                         f"sum by (service_instance_id, rfc6035_sender_name) (increase({metrics['rfc6035_2otel.reports']['prometheus']}{{{QUALITY_FILTER}}}[{TREND_WINDOW}]))",
+                        legend=SENDER_LEGEND,
                     )
                 ],
+                description="Estimated reports per site and sender in a rolling 24-hour window, from the report counter.",
                 unit="short",
                 field_link=True,
             ),
@@ -502,10 +576,11 @@ def render() -> dict:
                 [
                     panel_query(
                         LOKI,
-                        '{service_name="rfc6035-2otel",service_instance_id=~"$site"} | event_name="rfc6035.report.received" | rfc6035_sender_name=~"$sender"',
+                        f'{{{LOG_FILTER}}} | event_name="rfc6035.report.received" | rfc6035_sender_name=~"$sender"',
                         fmt="logs",
                     )
                 ],
+                description="Received report logs for the selected log service, sites, senders and time range.",
                 viz="logs",
                 unit="short",
             ),
@@ -516,8 +591,10 @@ def render() -> dict:
                         PROMETHEUS,
                         quality_p95(metrics["rfc6035.call.r_factor_lq"]["prometheus"]),
                         instant=True,
+                        legend=QUALITY_LEGEND,
                     )
                 ],
+                description="95th percentile listening R-factor in the selected range. Higher scores indicate better listening quality.",
                 viz="bargauge",
                 unit="none",
                 field_link=True,
@@ -529,8 +606,10 @@ def render() -> dict:
                         PROMETHEUS,
                         quality_p95(metrics["rfc6035.call.r_factor_cq"]["prometheus"]),
                         instant=True,
+                        legend=QUALITY_LEGEND,
                     )
                 ],
+                description="95th percentile conversational R-factor in the selected range. Higher scores indicate better conversational quality.",
                 viz="bargauge",
                 unit="none",
                 field_link=True,
@@ -542,16 +621,26 @@ def render() -> dict:
                         PROMETHEUS,
                         quality_p95(metrics["rfc6035.call.discard_rate"]["prometheus"]),
                         instant=True,
+                        legend=QUALITY_LEGEND,
                     )
                 ],
+                description="95th percentile jitter-buffer discard rate for the selected range, separate from network packet loss.",
+                thresholds=LOSS_THRESHOLDS,
                 viz="bargauge",
                 unit="percentunit",
                 field_link=True,
             ),
             panel(
                 "dialect-breakdown",
-                [panel_query(PROMETHEUS, metric_expr(metrics["rfc6035_2otel.reports"]))],
-                unit="short",
+                [
+                    panel_query(
+                        PROMETHEUS,
+                        metric_expr(metrics["rfc6035_2otel.reports"]),
+                        legend="{{rfc6035_report_dialect}} / {{rfc6035_report_type}} / {{rfc6035_sender_name}}",
+                    )
+                ],
+                description="Report rate by SIP report dialect for the selected sites and senders, using a five-minute rate.",
+                unit="ops",
             ),
             panel(
                 "report-type-breakdown",
@@ -560,8 +649,10 @@ def render() -> dict:
                         PROMETHEUS,
                         f"sum by (rfc6035_report_type) (increase({metrics['rfc6035_2otel.reports']['prometheus']}{{{QUALITY_FILTER}}}[$__range]))",
                         instant=True,
+                        legend="{{rfc6035_report_type}}",
                     )
                 ],
+                description="Estimated number of reports for each report type in the selected range, from the report counter.",
                 viz="bargauge",
                 unit="short",
             ),
@@ -574,8 +665,11 @@ def render() -> dict:
                             metrics["rfc6035.call.jitter"]["prometheus"], "rfc6035_jitter_kind"
                         ),
                         instant=True,
+                        legend=JITTER_LEGEND,
                     )
                 ],
+                description="Compare 95th percentile jitter at the local and remote endpoints for each handset and jitter kind.",
+                thresholds=JITTER_THRESHOLDS,
                 viz="bargauge",
                 unit="s",
                 field_link=True,
@@ -587,8 +681,10 @@ def render() -> dict:
                         PROMETHEUS,
                         quality_p95(metrics["rfc6035.call.one_way_delay"]["prometheus"]),
                         instant=True,
+                        legend=QUALITY_LEGEND,
                     )
                 ],
+                description="95th percentile one-way delay in the selected range. This row appears only when the selection has this metric.",
                 viz="bargauge",
                 unit="s",
                 field_link=True,
@@ -603,48 +699,90 @@ def render() -> dict:
                         fmt="table",
                     )
                 ],
+                description="Collector version, revision, build date and Go version for each selected instance.",
                 viz="table",
             ),
             panel(
                 "datagrams",
-                [panel_query(PROMETHEUS, metric_expr(metrics["rfc6035_2otel.datagrams"]))],
+                [
+                    panel_query(
+                        PROMETHEUS,
+                        metric_expr(metrics["rfc6035_2otel.datagrams"]),
+                        legend="{{rfc6035_2otel_datagram_outcome}}",
+                    )
+                ],
+                description="Per-second rate of accepted, rejected and malformed SIP datagrams. Malformed includes oversized datagrams.",
                 unit="ops",
             ),
             panel(
                 "reports",
-                [panel_query(PROMETHEUS, metric_expr(metrics["rfc6035_2otel.reports"]))],
+                [
+                    panel_query(
+                        PROMETHEUS,
+                        metric_expr(metrics["rfc6035_2otel.reports"]),
+                        legend="{{rfc6035_report_dialect}} / {{rfc6035_report_type}} / {{rfc6035_sender_name}}",
+                    )
+                ],
+                description="Per-second rate of parsed reports by dialect, report type and sender name.",
                 unit="ops",
             ),
             panel(
                 "collector-errors",
                 [
                     panel_query(
-                        PROMETHEUS, metric_expr(metrics["io.m7kni.exporter.collector.errors"])
+                        PROMETHEUS,
+                        metric_expr(metrics["io.m7kni.exporter.collector.errors"]),
+                        legend="{{io_m7kni_exporter_collector_name}} / {{error_type}}",
                     )
                 ],
+                description="Per-second rate of report collection errors from this collector, grouped by error type.",
                 unit="ops",
             ),
             panel(
                 "duplicates",
-                [panel_query(PROMETHEUS, metric_expr(metrics["rfc6035_2otel.duplicates"]))],
+                [
+                    panel_query(
+                        PROMETHEUS,
+                        metric_expr(metrics["rfc6035_2otel.duplicates"]),
+                        legend="{{rfc6035_sender_name}}",
+                    )
+                ],
+                description="Per-second rate of SIP retransmissions served from the deduplication cache, by sender.",
                 unit="ops",
             ),
             panel(
                 "responses",
-                [panel_query(PROMETHEUS, metric_expr(metrics["rfc6035_2otel.responses"]))],
+                [
+                    panel_query(
+                        PROMETHEUS,
+                        metric_expr(metrics["rfc6035_2otel.responses"]),
+                        legend="SIP {{rfc6035_response_status_code}}",
+                    )
+                ],
+                description="Per-second rate of SIP replies successfully sent, grouped by status code.",
                 unit="ops",
             ),
             panel(
                 "dedupe-cache-usage",
-                [panel_query(PROMETHEUS, metric_expr(metrics["rfc6035_2otel.dedupe_cache.usage"]))],
+                [
+                    panel_query(
+                        PROMETHEUS,
+                        metric_expr(metrics["rfc6035_2otel.dedupe_cache.usage"]),
+                        legend="{{service_instance_id}}",
+                    )
+                ],
+                description="Current retransmission cache entries for each selected collector instance.",
             ),
             panel(
                 "collection-duration",
                 [
                     panel_query(
-                        PROMETHEUS, metric_expr(metrics["io.m7kni.exporter.collector.duration"])
+                        PROMETHEUS,
+                        metric_expr(metrics["io.m7kni.exporter.collector.duration"]),
+                        legend="{{io_m7kni_exporter_collector_name}} / {{error_type}}",
                     )
                 ],
+                description="95th percentile time to process incoming reports, over a rolling five-minute window.",
                 unit="s",
             ),
             panel(
@@ -654,14 +792,17 @@ def render() -> dict:
                         PROMETHEUS,
                         f"sum by (service_instance_id, otel_component_type) ({own_series(failed_logs, '$__range')})",
                         instant=True,
+                        legend="Logs: {{service_instance_id}} / {{otel_component_type}}",
                     ),
                     panel_query(
                         PROMETHEUS,
                         f"sum by (service_instance_id, otel_component_type) ({own_series(failed_points, '$__range')})",
                         ref_id="B",
                         instant=True,
+                        legend="Metrics: {{service_instance_id}} / {{otel_component_type}}",
                     ),
                 ],
+                description="Failed log records and metric data points in the selected range, shown separately by site and exporter type.",
                 viz="bargauge",
                 unit="short",
             ),
@@ -727,6 +868,18 @@ def render() -> dict:
                     "ds_prometheus", "Prometheus", "prometheus", "grafanacloud-prom"
                 ),
                 datasource_variable("ds_loki", "Loki", "loki", "grafanacloud-logs"),
+                {
+                    "kind": "TextVariable",
+                    "spec": {
+                        "name": "service_name",
+                        "label": "Log service name",
+                        "description": "Match the collector's configured service.name for report logs.",
+                        "hide": "dontHide",
+                        "skipUrlSync": False,
+                        "query": DEFAULT_SERVICE,
+                        "current": {"text": DEFAULT_SERVICE, "value": DEFAULT_SERVICE},
+                    },
+                },
                 query_variable(
                     "site",
                     "Site",
