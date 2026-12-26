@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/rknightion/rfc6035-2otel/compare/v0.3.2...v0.4.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* validate collector addresses and document receiver diagnostics ([#426](https://github.com/rknightion/rfc6035-2otel/issues/426))
+
+### Bug Fixes
+
+* validate collector addresses and document receiver diagnostics ([#426](https://github.com/rknightion/rfc6035-2otel/issues/426)) ([fb7516b](https://github.com/rknightion/rfc6035-2otel/commit/fb7516b82f5f74ea304c7ce2686ea06e71f9f9c9))
+* **vqreport:** set log event timestamps, filter unavailable metrics, and accept legal report variants ([#436](https://github.com/rknightion/rfc6035-2otel/issues/436)) ([2cd749c](https://github.com/rknightion/rfc6035-2otel/commit/2cd749c5a8ef2116fa8ecb925a307971e11750ed))
+
 ## [0.3.2](https://github.com/rknightion/rfc6035-2otel/compare/v0.3.1...v0.3.2) (2026-12-24)
 
 
