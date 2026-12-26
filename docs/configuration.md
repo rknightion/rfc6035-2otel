@@ -49,14 +49,16 @@ otlp:
 
 `protocol` is `http` or `grpc`. With HTTP, `otlp.endpoint` must be an `http://` or
 `https://` URL with a host. The service appends `/v1/metrics` and `/v1/logs` to its
-path (and replaces an already-supplied one of those paths). With gRPC, use `host:port`,
-or an `http://`/`https://` URL containing only host and optional port. HTTP gRPC URLs
-select an insecure transport; HTTPS and a bare endpoint use TLS.
+path (and replaces an already-supplied one of those paths). With gRPC, use a host with
+an optional port, or an `http://`/`https://` URL containing only a host and optional
+port. A URL may also have a trailing `/`. HTTP gRPC URLs select an insecure transport;
+HTTPS and a bare endpoint use TLS.
 
 If upgrading from a release that accepted a scheme-less HTTP endpoint, add the
 appropriate scheme before restarting. Startup fails on an invalid endpoint rather
 than falling back to the SDK default. Endpoints cannot contain user information,
-a query or a fragment.
+a query or a fragment. Remove these from an existing endpoint before upgrading, and
+remove any non-root path from a gRPC endpoint, or startup fails.
 
 Headers are passed to both OTLP exporters. Put credentials in environment variables or
 your deployment platform's secret mechanism, not in a committed YAML file.
@@ -69,9 +71,10 @@ senders:
     name: "office"
 ```
 
-Each address must be an IPv4 or IPv6 literal. If upgrading with hostnames in
-`senders[].address`, replace them with the corresponding source IP addresses before
-restarting. An invalid address now stops startup.
+Each address must be an IPv4 or IPv6 literal without a zone identifier. If upgrading
+with hostnames or scoped IPv6 addresses in `senders[].address`, replace them with the
+corresponding unscoped source IP addresses before restarting. An invalid address stops
+startup.
 
 Surrounding whitespace is ignored. Equivalent IP spellings count as the same address,
 including IPv4-mapped IPv6 and the corresponding IPv4 address. Configure each address
@@ -99,9 +102,10 @@ service:
   version: "dev"
 ```
 
-`log.level` is `debug`, `info`, `warn`, or `error`. Debug logging shows why the SIP
-listener discarded a datagram, at most once per second for each drop reason and SIP
-status. These records contain no datagram contents or sender identifiers.
+`log.level` is `debug`, `info`, `warn`, or `error`. The debug message `SIP datagram
+discarded` has a `reason` of `oversized`, `malformed`, or `rejected`; a rejected
+request also has its SIP `status`. The listener logs at most once per second for each
+reason and status. These records contain no datagram contents or sender identifiers.
 
 `service.name` and `service.version` must be non-empty and become OpenTelemetry
 resource attributes. The runtime also sets `service.instance.id` from the hostname,

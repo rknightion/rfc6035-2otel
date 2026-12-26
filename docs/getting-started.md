@@ -48,6 +48,29 @@ production, mount configuration read-only, and expose UDP port 5060. The OCI cha
 balancers and that this locality trade-off has enough ready endpoints. The chart README
 documents values, including sender configuration and secret handling for OTLP headers.
 
+## Grafana dashboard
+
+The [dashboard](https://github.com/rknightion/rfc6035-2otel/blob/main/dashboards/rfc6035-2otel.json)
+uses Prometheus and Loki data sources. Set **Log service name** to the collector's
+configured `service.name` if it differs from `rfc6035-2otel`; otherwise the report
+logs and log-based counts will not match. Select the site and sender to filter the
+dashboard. Links from quality panels to raw reports retain those selections and the
+log service name.
+
+The exact report count and reporting handset count come from received report logs.
+The handset count is a count of distinct sender names, so unconfigured senders share
+`unknown`. Report counts derived from metrics are estimates. For MOS, p95 is the upper
+tail of scores, not the worst calls. Numeric panels show `No data` when a value is unavailable.
+
+Panel colours and threshold lines are display guides, not alert rules:
+
+| Measure | Orange | Red |
+| --- | --- | --- |
+| MOS | `3.5` to below `4.0` | Below `3.5` |
+| Loss and discard fraction | `0.01` to below `0.05` | `0.05` and above |
+| Jitter | `0.02s` to below `0.05s` | `0.05s` and above |
+| Round-trip delay | `0.15s` to below `0.3s` | `0.3s` and above |
+
 ## Liveness probe
 
 The image and reference Compose deployment use `-healthcheck auto`. Set
