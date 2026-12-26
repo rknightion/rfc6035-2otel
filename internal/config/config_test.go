@@ -46,6 +46,29 @@ func TestLoadInvalidConfigurationNamesKey(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsInvalidAddresses(t *testing.T) {
+	for _, tc := range []struct {
+		name, endpoint, sender, wantKey string
+	}{
+		{"OTLP HTTP endpoint without a scheme", "192.0.2.10:4318", "192.0.2.20", "otlp.endpoint"},
+		{"sender hostname", "https://collector.example.test", "phone-a.example.test", "senders[0].address"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(EnvPrefix+"OTLP__ENDPOINT", tc.endpoint)
+			t.Setenv(EnvPrefix+"OTLP__PROTOCOL", "http")
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			yaml := fmt.Sprintf("senders:\n  - address: %q\n    name: PHONE-A\n", tc.sender)
+			if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := Load(path)
+			if err == nil || !strings.Contains(err.Error(), tc.wantKey) {
+				t.Fatalf("Load() error = %v, want %s", err, tc.wantKey)
+			}
+		})
+	}
+}
+
 func TestLoadRejectsUnknownYAMLKey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte("otlp:\n  endpoint: https://example.invalid\n  unexpected: value\n"), 0o600); err != nil {
