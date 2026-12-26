@@ -39,9 +39,11 @@ second handler call when `Call-ID` and `CSeq` repeat inside `dedupe_window`. Ins
 ## A quality metric is missing
 
 Missing is meaningful. The exporter does not synthesize a zero for an omitted wire
-field, so query for observations rather than assuming a zero-valued series. Inspect the
-corresponding `rfc6035.report.received` log, its `rfc6035.field.*` attributes, and the
-raw log body to distinguish an absent source field from a query issue.
+field, so query for observations rather than assuming a zero-valued series. An unavailable
+sentinel or invalid value also produces no observation. Inspect the corresponding
+`rfc6035.report.received` log, its `rfc6035.field.*` attributes, and the raw log body to
+check the source value. See [Signals](signals.md#call-quality-metric-values) for accepted
+values and [log timestamps](signals.md#sender-cardinality-and-logs) when selecting a time range.
 
 Packet loss and discard rate are converted from wire percent to unit fraction; delay and
 jitter are converted from wire milliseconds to seconds. Check those units before setting

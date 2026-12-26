@@ -85,7 +85,7 @@ Filter for a non-empty `error.type` and use `otel.component.type` to distinguish
 
 ## Call-quality metric values
 
-Each present source observation records one synchronous histogram. They describe
+Each accepted source observation records one synchronous histogram. They describe
 completed-call observations, not cumulative totals. All call metrics carry
 `rfc6035.report.dialect`, `rfc6035.report.type`, `rfc6035.report.side`, and
 `rfc6035.sender.name`; `rfc6035.call.jitter` additionally carries
@@ -112,6 +112,15 @@ values (`standard`, `prestandard`).
 records no observation. A zero-valued metric would falsely claim a measurement and must
 not be used to represent a missing MOS, loss, delay, or jitter field.
 
+The parser accepts finite, non-negative values. `MOSLQ` and `MOSCQ` must be at most
+`5`; `RLQ` and `RCQ` must be at most `120`; `NLR` and `JDR` must be at most `100`.
+`12.7` and `127` for MOS, and `127` for R-factor, are unavailable values and do not
+produce observations. Other out-of-range or non-finite values are also excluded. The raw
+report and parsed field attributes retain these values for inspection.
+
+After upgrading, review dashboards and alerts that relied on unavailable or invalid
+values: those values no longer produce observations, so affected series may show no data.
+
 ## Collector self-observability values
 
 The self-observability attribute values include:
@@ -137,3 +146,14 @@ attributes are `rfc6035.report.call_id`, `rfc6035.report.dialect`,
 `rfc6035.report.type`, `rfc6035.sender.name`, `client.address`, `client.port`,
 `network.transport=udp`, and `network.protocol.name=sip`. Parsed fields are included as
 normalized `rfc6035.field.*` log attributes, except credential-like field names.
+
+The log event timestamp uses the first valid RFC 3339 `Timestamps` value in this order:
+local `STOP`, local `START`, remote `STOP`, remote `START`. Values are converted to UTC.
+If none is valid, the event timestamp is unset; the SDK still records an observed
+timestamp. The raw timestamp fields remain in the log attributes and body. Logs may appear
+at the report's event time rather than its receipt time, so check your backend's time range
+and retention rules when upgrading.
+
+`DialogID` is retained as one `rfc6035.field.dialogid` attribute, including its
+parameters. If your queries use separately parsed `DialogID` parameter attributes, update
+them to read this full value; those separate attributes are no longer emitted.
