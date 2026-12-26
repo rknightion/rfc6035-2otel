@@ -25,6 +25,11 @@ A `200 OK` does not confirm that the report body was parsed or exported. If tele
 is missing, check for `reject voice-quality report` in the application log and inspect
 `io.m7kni.exporter.collector.errors`. Correct an invalid report at the sender.
 
+If a datagram gets no reply or is rejected, enable debug logging and check for
+`SIP datagram discarded`. See [Configuration](configuration.md) for the diagnostic
+fields and rate limit. Check the sender's request and datagram size for the reported
+reason; the diagnostic does not include the packet itself.
+
 ## Accepted reports appear only once
 
 This is normal for a retransmission. The listener serves the cached response and omits a
@@ -45,8 +50,8 @@ thresholds. See [Signals](signals.md).
 ## Metrics or logs are absent from the backend
 
 Verify `otlp.endpoint`, protocol, TLS expectation, and headers. HTTP endpoints receive
-`/v1/metrics` and `/v1/logs`; gRPC accepts only host:port or an HTTP(S) URL without a
-path. The process records `otel.sdk.exporter.log.exported` and
+`/v1/metrics` and `/v1/logs`; see [Configuration](configuration.md) for accepted
+gRPC endpoints. The process records `otel.sdk.exporter.log.exported` and
 `otel.sdk.exporter.metric_data_point.exported` with `error.type` when an export fails.
 These counters need a working metrics export to reach the backend, so check the
 application log for `OpenTelemetry SDK error` if metrics delivery is failing. A
