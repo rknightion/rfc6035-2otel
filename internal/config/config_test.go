@@ -125,6 +125,38 @@ senders:
 	}
 }
 
+func TestSenderAddressIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name, configured, source, other string
+	}{
+		{"IPv6 spellings", "2001:0DB8:0000:0000:0000:0000:0000:0001", "2001:db8::1", "2001:db8::2"},
+		{"IPv4-mapped IPv6", "::ffff:192.0.2.1", "192.0.2.1", "192.0.2.2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := Default()
+			cfg.OTLP.Endpoint = "https://example.invalid"
+			cfg.Senders = []Sender{{Address: tc.configured, Name: "PHONE-A"}}
+			if err := cfg.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.SenderName(tc.source); got != "PHONE-A" {
+				t.Errorf("equivalent sender = %q, want PHONE-A", got)
+			}
+			if got := cfg.SenderName(tc.other); got != "unknown" {
+				t.Errorf("different sender = %q, want unknown", got)
+			}
+			cfg.Senders = append(cfg.Senders, Sender{Address: tc.source, Name: "PHONE-B"})
+			err := cfg.Validate()
+			if err == nil || !strings.Contains(err.Error(), "senders[1].address duplicates") {
+				t.Fatalf("Validate() error = %v, want senders[1].address duplicates", err)
+			}
+			if strings.Contains(err.Error(), tc.configured) || strings.Contains(err.Error(), tc.source) {
+				t.Errorf("duplicate error exposes an address: %v", err)
+			}
+		})
+	}
+}
+
 func TestSendersLookupAndValidation(t *testing.T) {
 	cfg := Default()
 	cfg.OTLP.Endpoint = "https://example.invalid"
