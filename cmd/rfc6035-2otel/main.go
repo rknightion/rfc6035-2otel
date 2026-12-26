@@ -118,6 +118,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		DedupeWindow: cfg.DedupeWindow,
 		Observer:     selfRecorder,
 		SenderName:   cfg.SenderName,
+		Logger:       logger,
 		Handler: func(handlerCtx context.Context, publish sip.Publish) {
 			started := time.Now()
 			report, parseErr := vqreport.Parse(publish.Body)

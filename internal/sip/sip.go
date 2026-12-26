@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"strconv"
 	"strings"
@@ -28,6 +29,9 @@ const (
 	// Handling a report is short and CPU bound, so a small number in flight is
 	// enough. Further datagrams wait in the socket buffer.
 	maxInFlight = 32
+
+	// Allow one debug record per drop reason and SIP status in this window.
+	diagnosticInterval = time.Second
 
 	// DrainTimeout bounds the part of shutdown reserved for in-flight datagrams.
 	DrainTimeout = 500 * time.Millisecond
@@ -66,6 +70,7 @@ type Config struct {
 	Handler      Handler
 	Observer     Observer
 	SenderName   func(string) string
+	Logger       *slog.Logger // Optional; logs datagram drops at debug level.
 }
 
 // Listener serves SIP requests and keeps its retransmission cache safe for
@@ -78,6 +83,15 @@ type Listener struct {
 	// lifetime, so this is also expiry order.
 	order       []string
 	cachedBytes int
+
+	diagnosticMu sync.Mutex
+	lastLogged   map[datagramDiagnostic]time.Time
+}
+
+// A diagnostic key comes only from fixed listener outcomes and response codes.
+type datagramDiagnostic struct {
+	reason string
+	status int
 }
 
 type cachedResponse struct {
@@ -153,6 +167,7 @@ func (l *Listener) Serve(ctx context.Context, conn net.PacketConn) error {
 		}
 		if n == len(buffer) { // The datagram may have been truncated; never parse it.
 			l.recordDatagram(ctx, "malformed")
+			l.logDiagnostic(ctx, datagramDiagnostic{reason: "oversized"})
 			continue
 		}
 		data := append([]byte(nil), buffer[:n]...)
@@ -173,6 +188,7 @@ func (l *Listener) handleDatagram(ctx context.Context, conn net.PacketConn, remo
 	request, err := parseRequest(data)
 	if err != nil {
 		l.recordDatagram(ctx, "malformed")
+		l.logDiagnostic(ctx, datagramDiagnostic{reason: "malformed"})
 		return
 	}
 	status := validatePublish(request)
@@ -181,6 +197,7 @@ func (l *Listener) handleDatagram(ctx context.Context, conn net.PacketConn, remo
 		if _, err := conn.WriteTo(buildErrorResponse(request, remote, status), remote); err == nil {
 			l.recordResponse(ctx, status)
 		}
+		l.logDiagnostic(ctx, datagramDiagnostic{reason: "rejected", status: status})
 		return
 	}
 	l.recordDatagram(ctx, "accepted")
@@ -200,6 +217,31 @@ func (l *Listener) handleDatagram(ctx context.Context, conn net.PacketConn, remo
 	}
 	if !duplicate && l.config.Handler != nil {
 		l.config.Handler(ctx, Publish{Body: append([]byte(nil), request.body...), CallID: request.header("call-id"), CSeq: request.header("cseq"), RemoteAddr: remote})
+	}
+}
+
+func (l *Listener) logDiagnostic(ctx context.Context, diagnostic datagramDiagnostic) {
+	logger := l.config.Logger
+	if logger == nil || !logger.Enabled(ctx, slog.LevelDebug) {
+		return
+	}
+	l.diagnosticMu.Lock()
+	now := time.Now()
+	if now.Sub(l.lastLogged[diagnostic]) < diagnosticInterval {
+		l.diagnosticMu.Unlock()
+		return
+	}
+	if l.lastLogged == nil {
+		l.lastLogged = make(map[datagramDiagnostic]time.Time)
+	}
+	l.lastLogged[diagnostic] = now
+	l.diagnosticMu.Unlock()
+
+	reason := slog.String("reason", diagnostic.reason)
+	if diagnostic.status == 0 {
+		logger.LogAttrs(ctx, slog.LevelDebug, "SIP datagram discarded", reason)
+	} else {
+		logger.LogAttrs(ctx, slog.LevelDebug, "SIP datagram discarded", reason, slog.Int("status", diagnostic.status))
 	}
 }
 

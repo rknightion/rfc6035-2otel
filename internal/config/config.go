@@ -3,6 +3,8 @@ package config
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -175,6 +177,9 @@ func (c Config) Validate() error {
 	if c.OTLP.Protocol != "http" && c.OTLP.Protocol != "grpc" {
 		return fmt.Errorf("otlp.protocol must be http or grpc")
 	}
+	if err := validateEndpoint(c.OTLP.Endpoint, c.OTLP.Protocol); err != nil {
+		return err
+	}
 	if c.DedupeWindow <= 0 {
 		return fmt.Errorf("dedupe_window must be positive")
 	}
@@ -197,6 +202,9 @@ func (c Config) Validate() error {
 		if address == "" {
 			return fmt.Errorf("senders[%d].address is required", i)
 		}
+		if net.ParseIP(address) == nil {
+			return fmt.Errorf("senders[%d].address must be an IP literal", i)
+		}
 		if name == "" {
 			return fmt.Errorf("senders[%d].name is required", i)
 		}
@@ -212,6 +220,29 @@ func (c Config) Validate() error {
 			return fmt.Errorf("senders[%d].name duplicates %q", i, name)
 		}
 		seenNames[key] = struct{}{}
+	}
+	return nil
+}
+
+func validateEndpoint(endpoint, protocol string) error {
+	// A bare gRPC endpoint is a TLS target, not a URL. Parse its authority
+	// with the same URL checks without rewriting the configured endpoint.
+	bareGRPC := protocol == "grpc" && !strings.Contains(endpoint, "://")
+	if bareGRPC {
+		endpoint = "https://" + endpoint
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		if protocol == "grpc" {
+			return fmt.Errorf("otlp.endpoint must be a host with optional port or an http:// or https:// URL")
+		}
+		return fmt.Errorf("otlp.endpoint must be an http:// or https:// URL with a host")
+	}
+	if u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(endpoint, "#") {
+		return fmt.Errorf("otlp.endpoint must not contain user information, a query, or a fragment")
+	}
+	if protocol == "grpc" && u.Path != "" && (bareGRPC || u.Path != "/") {
+		return fmt.Errorf("otlp.endpoint for gRPC must contain only a host and optional port")
 	}
 	return nil
 }

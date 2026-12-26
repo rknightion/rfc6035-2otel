@@ -47,7 +47,7 @@ PANEL_REGISTRY = _validated_registry(
         ("discard-rate", 403, "discard rate p95", "Diagnostics"),
         ("dialect-breakdown", 404, "reports by dialect", "Diagnostics"),
         ("report-type-breakdown", 405, "reports by type", "Diagnostics"),
-        ("endpoint-side-breakdown", 406, "quality by endpoint side", "Diagnostics"),
+        ("endpoint-side-breakdown", 406, "p95 jitter by endpoint side", "Diagnostics"),
         ("one-way-delay", 407, "one-way delay p95", "Diagnostics"),
         ("build-info", 501, "build info", "Collector"),
         ("datagrams", 502, "datagrams by outcome", "Collector"),

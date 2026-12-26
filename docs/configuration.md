@@ -47,10 +47,16 @@ otlp:
   headers: {}
 ```
 
-`protocol` is `http` or `grpc`. With HTTP, the service appends `/v1/metrics` and
-`/v1/logs` to `endpoint` (and replaces an already-supplied one of those paths). With
-gRPC, use `host:port`, or an `http://`/`https://` URL containing only host and optional
-port. HTTP gRPC URLs select an insecure transport; HTTPS and a bare endpoint use TLS.
+`protocol` is `http` or `grpc`. With HTTP, `otlp.endpoint` must be an `http://` or
+`https://` URL with a host. The service appends `/v1/metrics` and `/v1/logs` to its
+path (and replaces an already-supplied one of those paths). With gRPC, use `host:port`,
+or an `http://`/`https://` URL containing only host and optional port. HTTP gRPC URLs
+select an insecure transport; HTTPS and a bare endpoint use TLS.
+
+If upgrading from a release that accepted a scheme-less HTTP endpoint, add the
+appropriate scheme before restarting. Startup fails on an invalid endpoint rather
+than falling back to the SDK default. Endpoints cannot contain user information,
+a query or a fragment.
 
 Headers are passed to both OTLP exporters. Put credentials in environment variables or
 your deployment platform's secret mechanism, not in a committed YAML file.
@@ -62,6 +68,10 @@ senders:
   - address: "10.0.0.139"
     name: "office"
 ```
+
+Each address must be an IPv4 or IPv6 literal. If upgrading with hostnames in
+`senders[].address`, replace them with the corresponding source IP addresses before
+restarting. An invalid address now stops startup.
 
 Each address and name must be non-empty and unique after surrounding whitespace is
 removed. Names must also be unique after lowercasing, and `unknown` is reserved in any
@@ -87,8 +97,12 @@ service:
   version: "dev"
 ```
 
-`log.level` is `debug`, `info`, `warn`, or `error`. `service.name` and
-`service.version` must be non-empty and become OpenTelemetry resource attributes. The
-runtime also sets `service.instance.id` from the hostname, falling back to `unknown`.
+`log.level` is `debug`, `info`, `warn`, or `error`. Debug logging shows why the SIP
+listener discarded a datagram, at most once per second for each drop reason and SIP
+status. These records contain no datagram contents or sender identifiers.
+
+`service.name` and `service.version` must be non-empty and become OpenTelemetry
+resource attributes. The runtime also sets `service.instance.id` from the hostname,
+falling back to `unknown`.
 These explicit service values override the same keys from the standard OpenTelemetry
 environment; all other `OTEL_RESOURCE_ATTRIBUTES` values are retained.
