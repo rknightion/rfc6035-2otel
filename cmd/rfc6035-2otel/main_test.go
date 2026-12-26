@@ -2,12 +2,19 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net"
+	"sync"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
+	sdklog "go.opentelemetry.io/otel/sdk/log"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/rknightion/rfc6035-2otel/internal/config"
+	"github.com/rknightion/rfc6035-2otel/internal/otelexport"
 	"github.com/rknightion/rfc6035-2otel/internal/sip"
 	"github.com/rknightion/rfc6035-2otel/internal/vqreport"
 )
@@ -102,4 +109,113 @@ func TestOTLPEndpoints(t *testing.T) {
 	if _, _, err := grpcEndpoint("https://collector.example/otlp"); err == nil {
 		t.Fatal("gRPC endpoint with a path was accepted")
 	}
+}
+
+func TestExportPipelineEventTimestampAndUnavailableFiltering(t *testing.T) {
+	publish := sip.Publish{
+		CallID:     "sip-call",
+		CSeq:       "1 PUBLISH",
+		RemoteAddr: &net.UDPAddr{IP: net.ParseIP("192.0.2.8"), Port: 5060},
+	}
+	exportOne := func(t *testing.T, body string) (metricdata.ResourceMetrics, sdklog.Record) {
+		t.Helper()
+		parsed, err := vqreport.Parse(body)
+		if err != nil {
+			t.Fatalf("Parse failed: %v", err)
+		}
+		reader := sdkmetric.NewManualReader()
+		mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+		logs := &testLogExporter{}
+		lp := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewSimpleProcessor(logs)))
+		t.Cleanup(func() { _ = mp.Shutdown(context.Background()); _ = lp.Shutdown(context.Background()) })
+
+		exporter, err := otelexport.New(mp, lp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := publish
+		p.Body = []byte(body)
+		exporter.Export(context.Background(), exportReport(parsed, p))
+
+		var rm metricdata.ResourceMetrics
+		if err := reader.Collect(context.Background(), &rm); err != nil {
+			t.Fatal(err)
+		}
+		if len(logs.records) != 1 {
+			t.Fatalf("log records = %d, want 1", len(logs.records))
+		}
+		return rm, logs.records[0]
+	}
+
+	t.Run("prefers STOP over START and keeps raw fields", func(t *testing.T) {
+		rm, rec := exportOne(t, "VQSessionReport: CallTerm\nCallID: c-1\nLocalMetrics:\n"+
+			"Timestamps: START=2026-08-12T17:20:49Z STOP=2026-08-12T17:21:28Z\n"+
+			"QualityEst: RLQ=127 RCQ=127 MOSLQ=12.7 MOSCQ=12.7\nSignal: RERL=127\n")
+		want := time.Date(2026, 8, 12, 17, 21, 28, 0, time.UTC)
+		if !rec.Timestamp().Equal(want) {
+			t.Fatalf("log Timestamp = %v, want %v", rec.Timestamp(), want)
+		}
+		if rec.ObservedTimestamp().IsZero() {
+			t.Fatal("ObservedTimestamp is zero")
+		}
+		if len(rm.ScopeMetrics) != 0 {
+			t.Fatalf("unavailable sentinels produced %d metric scopes, want 0", len(rm.ScopeMetrics))
+		}
+		attrs := logAttrsMap(rec)
+		for k, v := range map[string]string{
+			"rfc6035.field.timestamps_start": "2026-08-12T17:20:49Z",
+			"rfc6035.field.timestamps_stop":  "2026-08-12T17:21:28Z",
+			"rfc6035.field.qualityest_rlq":   "127",
+			"rfc6035.field.qualityest_moscq": "12.7",
+		} {
+			if attrs[k] != v {
+				t.Errorf("attr %s = %q, want %q", k, attrs[k], v)
+			}
+		}
+	})
+
+	t.Run("falls back to START when STOP is unparseable", func(t *testing.T) {
+		_, rec := exportOne(t, "VQSessionReport: CallTerm\nCallID: c-2\nLocalMetrics:\n"+
+			"Timestamps: START=2026-08-12T17:20:49Z STOP=not-a-timestamp\n")
+		want := time.Date(2026, 8, 12, 17, 20, 49, 0, time.UTC)
+		if !rec.Timestamp().Equal(want) {
+			t.Fatalf("log Timestamp = %v, want %v", rec.Timestamp(), want)
+		}
+	})
+
+	t.Run("leaves event timestamp unset when neither parses", func(t *testing.T) {
+		_, rec := exportOne(t, "VQSessionReport: CallTerm\nCallID: c-3\nLocalMetrics:\n"+
+			"Timestamps: START=bad STOP=also-bad\n")
+		if !rec.Timestamp().IsZero() {
+			t.Fatalf("log Timestamp = %v, want zero", rec.Timestamp())
+		}
+		if rec.ObservedTimestamp().IsZero() {
+			t.Fatal("ObservedTimestamp is zero")
+		}
+	})
+}
+
+type testLogExporter struct {
+	mu      sync.Mutex
+	records []sdklog.Record
+}
+
+func (e *testLogExporter) Export(_ context.Context, records []sdklog.Record) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, r := range records {
+		e.records = append(e.records, r.Clone())
+	}
+	return nil
+}
+func (*testLogExporter) Shutdown(context.Context) error   { return nil }
+func (*testLogExporter) ForceFlush(context.Context) error { return nil }
+
+func logAttrsMap(rec sdklog.Record) map[string]string {
+	out := map[string]string{}
+	rec.WalkAttributes(func(kv attribute.KeyValue) bool {
+		out[string(kv.Key)] = fmt.Sprint(kv.Value.AsInterface())
+		return true
+	})
+	return out
 }
