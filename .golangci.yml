@@ -50,7 +50,7 @@ linters:
               desc: Keep internal/vqreport independent of internal/selfobs.
             - pkg: go.opentelemetry.io/otel
               desc: Keep internal/vqreport free of OpenTelemetry dependencies.
-            - pkg: gopkg.in/yaml.v3
+            - pkg: go.yaml.in/yaml/v3
               desc: Keep YAML configuration parsing inside internal/config.
         sip-isolation:
           list-mode: lax
@@ -66,7 +66,7 @@ linters:
               desc: Keep internal/sip independent of internal/config; pass sip.Config from the caller.
             - pkg: go.opentelemetry.io/otel
               desc: Keep internal/sip free of OpenTelemetry dependencies; use Observer.
-            - pkg: gopkg.in/yaml.v3
+            - pkg: go.yaml.in/yaml/v3
               desc: Keep YAML configuration parsing inside internal/config.
         config-isolation:
           list-mode: lax
