@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestParseRFCSessionReportTraps(t *testing.T) {
@@ -91,6 +92,13 @@ func TestParseRealStandardCapture(t *testing.T) {
 	if got.LocalMetrics.RERL != nil || !hasField(got.Fields, "Signal.RERL", "127") {
 		t.Fatalf("sentinel/raw = %#v", got)
 	}
+	wantStart := time.Date(2026, 8, 12, 17, 20, 49, 0, time.UTC)
+	wantStop := time.Date(2026, 8, 12, 17, 21, 28, 0, time.UTC)
+	if got.LocalMetrics.Start == nil || !got.LocalMetrics.Start.Equal(wantStart) ||
+		got.LocalMetrics.Stop == nil || !got.LocalMetrics.Stop.Equal(wantStop) ||
+		!got.EventTime().Equal(wantStop) {
+		t.Fatalf("timestamps = start=%v stop=%v event=%v", got.LocalMetrics.Start, got.LocalMetrics.Stop, got.EventTime())
+	}
 }
 
 func TestParseRealPrestandardCapture(t *testing.T) {
@@ -119,6 +127,13 @@ func TestParseRealPrestandardCapture(t *testing.T) {
 	}
 	if got.LocalMetrics.MOSCQ == nil || *got.LocalMetrics.MOSCQ != 3.9 {
 		t.Fatalf("MOSCQ = %#v", got.LocalMetrics.MOSCQ)
+	}
+	wantStart := time.Date(2026, 8, 12, 18, 27, 54, 0, time.UTC)
+	wantStop := time.Date(2026, 8, 12, 18, 28, 11, 0, time.UTC)
+	if got.LocalMetrics.Start == nil || !got.LocalMetrics.Start.Equal(wantStart) ||
+		got.LocalMetrics.Stop == nil || !got.LocalMetrics.Stop.Equal(wantStop) ||
+		!got.EventTime().Equal(wantStop) {
+		t.Fatalf("timestamps = start=%v stop=%v event=%v", got.LocalMetrics.Start, got.LocalMetrics.Stop, got.EventTime())
 	}
 }
 
@@ -230,6 +245,34 @@ func TestParseLegalReportLineAndDialogIDVariants(t *testing.T) {
 	}
 	if !hasField(gotFolded.Fields, "DialogID", "call-did2@example.test;to-tag=t1; from-tag=f1") {
 		t.Fatalf("folded DialogID lost call identifier or parameters: %#v", gotFolded.Fields)
+	}
+}
+
+func TestParseTimestamps(t *testing.T) {
+	body := "VQSessionReport: CallTerm\nCallID: call-ts\nLocalMetrics:\n" +
+		"TimeStamps: START=2026-08-12T17:20:49Z STOP=invalid\n" +
+		"RemoteMetrics:\n" +
+		"Timestamps: START=2026-08-12T17:20:50Z STOP=2026-08-12T17:21:30Z\n"
+	got, err := Parse(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLocalStart := time.Date(2026, 8, 12, 17, 20, 49, 0, time.UTC)
+	wantRemoteStop := time.Date(2026, 8, 12, 17, 21, 30, 0, time.UTC)
+	if got.LocalMetrics.Start == nil || !got.LocalMetrics.Start.Equal(wantLocalStart) {
+		t.Fatalf("LocalMetrics.Start = %v, want %v", got.LocalMetrics.Start, wantLocalStart)
+	}
+	if got.LocalMetrics.Stop != nil {
+		t.Fatalf("LocalMetrics.Stop = %v, want nil", got.LocalMetrics.Stop)
+	}
+	if got.RemoteMetrics.Stop == nil || !got.RemoteMetrics.Stop.Equal(wantRemoteStop) {
+		t.Fatalf("RemoteMetrics.Stop = %v, want %v", got.RemoteMetrics.Stop, wantRemoteStop)
+	}
+	if !got.EventTime().Equal(wantLocalStart) {
+		t.Fatalf("EventTime() = %v, want %v", got.EventTime(), wantLocalStart)
+	}
+	if !hasField(got.Fields, "TimeStamps.STOP", "invalid") {
+		t.Fatalf("raw fields lost invalid STOP: %#v", got.Fields)
 	}
 }
 

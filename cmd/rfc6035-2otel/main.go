@@ -338,6 +338,7 @@ func exportReport(report vqreport.Report, publish sip.Publish) otelexport.Report
 		Dialect:           report.Dialect.String(),
 		ReportType:        report.ReportType,
 		CallID:            report.CallID,
+		Timestamp:         report.EventTime(),
 		SourceAddress:     sourceAddress(publish.RemoteAddr),
 		SourcePort:        sourcePort(publish.RemoteAddr),
 		RawReport:         string(publish.Body),

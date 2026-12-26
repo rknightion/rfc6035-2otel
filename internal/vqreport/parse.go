@@ -3,10 +3,12 @@ package vqreport
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Dialect is the wire grammar identified from a report body.
@@ -57,6 +59,7 @@ type Address struct {
 // Metrics contains supported typed observations from a local or remote metric block.
 // Unrecognised observations remain in Report.Fields and Report.Unknown.
 type Metrics struct {
+	Start, Stop                                                    *time.Time
 	PayloadType                                                    *uint8
 	Codec                                                          *string
 	PacketsPerSecond                                               *float64
@@ -80,6 +83,23 @@ type Report struct {
 	// Unknown is indexed by normalised field path. Its slices retain the
 	// original spelling and every occurrence, including normalisation collisions.
 	Unknown map[string][]Field
+}
+
+// EventTime returns the call-event timestamp from the report's Timestamps
+// blocks, preferring STOP over START (local metrics before remote). It returns
+// the zero time when neither timestamp is present or valid.
+func (r Report) EventTime() time.Time {
+	for _, candidate := range []*time.Time{
+		r.LocalMetrics.Stop,
+		r.LocalMetrics.Start,
+		r.RemoteMetrics.Stop,
+		r.RemoteMetrics.Start,
+	} {
+		if candidate != nil {
+			return *candidate
+		}
+	}
+	return time.Time{}
 }
 
 var tokenBoundary = regexp.MustCompile(`(?:^|\s)([A-Za-z][A-Za-z0-9_-]*)\s*=`)
@@ -158,6 +178,10 @@ func Parse(input any) (Report, error) {
 		case "remotemetrics":
 			local = false
 			report.Fields = append(report.Fields, field)
+		case "timestamps":
+			parseTimestamps(&report, key, value, line.line, local)
+		case "dialogid":
+			report.Fields = append(report.Fields, field)
 		default:
 			if tokenBoundary.MatchString(value) {
 				parseMetricLine(&report, key, value, line.line, local)
@@ -221,10 +245,16 @@ func reportLine(line string) (string, string, bool) {
 	key, value, colon := strings.Cut(strings.TrimSpace(line), ":")
 	if !colon {
 		key, value = strings.TrimSpace(line), ""
+	} else {
+		key = strings.TrimSpace(key)
 	}
-	switch key {
-	case "VQSessionReport", "VQIntervalReport", "VQAlertReport":
-		return key, strings.TrimSpace(value), true
+	switch strings.ToLower(key) {
+	case "vqsessionreport":
+		return "VQSessionReport", strings.TrimSpace(value), true
+	case "vqintervalreport":
+		return "VQIntervalReport", strings.TrimSpace(value), true
+	case "vqalertreport":
+		return "VQAlertReport", strings.TrimSpace(value), true
 	}
 	return "", "", false
 }
@@ -301,6 +331,48 @@ func parseTokens(value string) []token {
 	}
 	return result
 }
+func parseTimestamps(r *Report, group, value string, line int, local bool) {
+	tokens := parseTokens(value)
+	if len(tokens) == 0 {
+		field := Field{Key: group, Value: value, Line: line}
+		r.Fields = append(r.Fields, field)
+		r.addUnknown(field)
+		return
+	}
+	metrics := &r.RemoteMetrics
+	if local {
+		metrics = &r.LocalMetrics
+	}
+	for _, token := range tokens {
+		field := Field{Key: group + "." + token.name, Value: token.value, Line: line}
+		r.Fields = append(r.Fields, field)
+		switch normal(token.name) {
+		case "start":
+			if t, err := parseTimestamp(token.value); err == nil {
+				metrics.Start = &t
+			} else {
+				r.addUnknown(field)
+			}
+		case "stop":
+			if t, err := parseTimestamp(token.value); err == nil {
+				metrics.Stop = &t
+			} else {
+				r.addUnknown(field)
+			}
+		default:
+			r.addUnknown(field)
+		}
+	}
+}
+
+func parseTimestamp(value string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339Nano, strings.ToUpper(strings.TrimSpace(value)))
+	if err != nil {
+		return time.Time{}, err
+	}
+	return t.UTC(), nil
+}
+
 func parseMetricLine(r *Report, group, value string, line int, local bool) {
 	metrics := &r.RemoteMetrics
 	if local {
@@ -331,23 +403,41 @@ func setMetric(m *Metrics, name, value string) bool {
 		return true
 	}
 	n, err := strconv.ParseFloat(value, 64)
-	if err != nil {
+	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || n < 0 {
 		return false
 	}
 	switch name {
 	case "pps":
 		m.PacketsPerSecond = &n
 	case "moslq":
+		if n > 5 {
+			return n == 12.7 || n == 127
+		}
 		m.MOSLQ = &n
 	case "moscq":
+		if n > 5 {
+			return n == 12.7 || n == 127
+		}
 		m.MOSCQ = &n
 	case "rlq":
+		if n > 120 {
+			return n == 127
+		}
 		m.RLQ = &n
 	case "rcq":
+		if n > 120 {
+			return n == 127
+		}
 		m.RCQ = &n
 	case "nlr":
+		if n > 100 {
+			return false
+		}
 		m.PacketLoss = &n
 	case "jdr":
+		if n > 100 {
+			return false
+		}
 		m.DiscardRate = &n
 	case "rtd":
 		m.RoundTripDelay = &n
@@ -359,6 +449,9 @@ func setMetric(m *Metrics, name, value string) bool {
 		m.MAJ = &n
 	case "rerl":
 		if n != 127 {
+			if n > 126 {
+				return false
+			}
 			m.RERL = &n
 		}
 	default:

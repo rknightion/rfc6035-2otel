@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/log"
@@ -36,8 +37,10 @@ func TestExportMetricsAndLog(t *testing.T) {
 	rFactor := 80.0
 	discardRate := 2.0
 	delay := 250.0
+	eventTime := time.Date(2026, 8, 12, 17, 21, 28, 0, time.UTC)
 	exporter.Export(context.Background(), Report{
 		Dialect: "standard", ReportType: "VQSessionReport", CallID: "call-123", SourceAddress: "10.0.0.139", SourcePort: 5060,
+		Timestamp: eventTime,
 		RawReport: "VQSessionReport\r\nCall-ID: call-123\r\nIAJ=250\r\nPL=2\r\n",
 		Fields: map[string]string{
 			"X-Vendor": "kept", "X_Vendor": "also-kept", "X_Vendor_X": "third-kept",
@@ -99,6 +102,12 @@ func TestExportMetricsAndLog(t *testing.T) {
 		t.Fatalf("log records = %d, want 1", len(logs.records))
 	}
 	record := logs.records[0]
+	if !record.Timestamp().Equal(eventTime) {
+		t.Fatalf("timestamp = %v, want %v", record.Timestamp(), eventTime)
+	}
+	if record.ObservedTimestamp().IsZero() {
+		t.Fatal("observed timestamp was not set")
+	}
 	if record.Severity() != log.SeverityInfo {
 		t.Fatalf("severity = %v, want INFO", record.Severity())
 	}
@@ -154,6 +163,9 @@ func TestExportUnknownSenderAndNormalFieldKey(t *testing.T) {
 		"rfc6035.report.dialect": "standard", "rfc6035.report.type": "VQSessionReport", "rfc6035.report.side": "local", "rfc6035.sender.name": "unknown",
 	})
 	attrs := recordAttributes(logs.records[0])
+	if !logs.records[0].Timestamp().IsZero() {
+		t.Fatalf("zero report Timestamp produced %v, want zero", logs.records[0].Timestamp())
+	}
 	if got := attrs["rfc6035.field.normal_key"]; got != "retained" {
 		t.Fatalf("normal key = %q", got)
 	}
