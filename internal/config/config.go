@@ -3,7 +3,7 @@ package config
 
 import (
 	"fmt"
-	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
@@ -194,7 +194,7 @@ func (c Config) Validate() error {
 	if strings.TrimSpace(c.Service.Version) == "" {
 		return fmt.Errorf("service.version is required")
 	}
-	seenAddresses := make(map[string]struct{}, len(c.Senders))
+	seenAddresses := make(map[netip.Addr]struct{}, len(c.Senders))
 	seenNames := make(map[string]struct{}, len(c.Senders))
 	for i, sender := range c.Senders {
 		address := strings.TrimSpace(sender.Address)
@@ -202,16 +202,17 @@ func (c Config) Validate() error {
 		if address == "" {
 			return fmt.Errorf("senders[%d].address is required", i)
 		}
-		if net.ParseIP(address) == nil {
+		ip := senderIP(address)
+		if !ip.IsValid() {
 			return fmt.Errorf("senders[%d].address must be an IP literal", i)
 		}
 		if name == "" {
 			return fmt.Errorf("senders[%d].name is required", i)
 		}
-		if _, found := seenAddresses[address]; found {
-			return fmt.Errorf("senders[%d].address duplicates %q", i, address)
+		if _, found := seenAddresses[ip]; found {
+			return fmt.Errorf("senders[%d].address duplicates an earlier sender address", i)
 		}
-		seenAddresses[address] = struct{}{}
+		seenAddresses[ip] = struct{}{}
 		key := sendername.Key(name)
 		if key == sendername.Unknown {
 			return fmt.Errorf("senders[%d].name %q is reserved", i, name)
@@ -247,12 +248,24 @@ func validateEndpoint(endpoint, protocol string) error {
 	return nil
 }
 
+func senderIP(address string) netip.Addr {
+	ip, err := netip.ParseAddr(address)
+	if err != nil || ip.Zone() != "" {
+		return netip.Addr{}
+	}
+	// UDP sources are rendered by net.IP.String(), which also unmaps IPv4.
+	return ip.Unmap()
+}
+
 // SenderName returns the bounded configured sender name for address. Unknown
 // sources intentionally collapse to one value to prevent metric cardinality.
 func (c Config) SenderName(address string) string {
-	address = strings.TrimSpace(address)
+	ip := senderIP(strings.TrimSpace(address))
+	if !ip.IsValid() {
+		return sendername.Unknown
+	}
 	for _, sender := range c.Senders {
-		if strings.TrimSpace(sender.Address) == address {
+		if senderIP(strings.TrimSpace(sender.Address)) == ip {
 			return strings.TrimSpace(sender.Name)
 		}
 	}

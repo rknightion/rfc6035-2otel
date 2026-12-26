@@ -73,14 +73,16 @@ Each address must be an IPv4 or IPv6 literal. If upgrading with hostnames in
 `senders[].address`, replace them with the corresponding source IP addresses before
 restarting. An invalid address now stops startup.
 
-Each address and name must be non-empty and unique after surrounding whitespace is
-removed. Names must also be unique after lowercasing, and `unknown` is reserved in any
-capitalisation. A configured address maps to its trimmed name, preserving its spelling.
-Every unconfigured address maps to the single `unknown` value. This is a cardinality
-control: never derive metric sender names from IP addresses, SIP identities, or call IDs.
+Surrounding whitespace is ignored. Equivalent IP spellings count as the same address,
+including IPv4-mapped IPv6 and the corresponding IPv4 address. Configure each address
+only once. Names must be non-empty and unique after lowercasing, and `unknown` is
+reserved in any capitalisation. A configured address maps to its trimmed name,
+preserving the name's spelling. Every unconfigured address maps to the single
+`unknown` value. This is a cardinality control: never derive metric sender names from
+IP addresses, SIP identities, or call IDs.
 
-Before upgrading, rename any sender called `unknown` in any capitalisation and any
-names that become identical after trimming and lowercasing. Otherwise, configuration
+Before upgrading, remove duplicate IP entries and rename senders whose names are
+reserved or become identical after trimming and lowercasing. Otherwise, configuration
 validation fails and the collector does not start.
 
 With `n` configured names, the sender-name metric cardinality is at most `n + 1`
