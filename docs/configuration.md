@@ -63,6 +63,21 @@ remove any non-root path from a gRPC endpoint, or startup fails.
 Headers are passed to both OTLP exporters. Put credentials in environment variables or
 your deployment platform's secret mechanism, not in a committed YAML file.
 
+Credential headers (such as `Authorization`, `Proxy-Authorization`, `Cookie`,
+`X-API-Key`, and `*Token`, `*Secret`, or `*Auth` headers) from `otlp.headers`,
+`RFC6035_2OTEL_OTLP__HEADERS__*`, or `OTEL_EXPORTER_OTLP_*HEADERS` require TLS
+(`https://` for HTTP, or `https://` or a bare `host:port` for gRPC) unless the
+endpoint host is a loopback address (`localhost`, `*.localhost`, `127.0.0.0/8`, or
+`::1`). Startup fails if a credential header is configured for an unencrypted
+non-loopback endpoint.
+
+The OTLP/HTTP exporters refuse HTTP redirects rather than following them. Set
+`otlp.endpoint` to the direct collector URL. Standard OpenTelemetry HTTP environment
+settings for TLS certificates (`OTEL_EXPORTER_OTLP_CERTIFICATE`,
+`OTEL_EXPORTER_OTLP_*_CERTIFICATE`, and client key/certificate pairs), timeouts
+(`OTEL_EXPORTER_OTLP_TIMEOUT`, `OTEL_EXPORTER_OTLP_*_TIMEOUT`), and proxies
+(`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`) remain in effect.
+
 ## Sender registry
 
 ```yaml

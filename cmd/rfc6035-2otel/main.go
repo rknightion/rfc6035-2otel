@@ -4,12 +4,15 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
@@ -31,6 +34,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/resource"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	"golang.org/x/net/http/httpproxy"
 
 	"github.com/rknightion/rfc6035-2otel/internal/config"
 	"github.com/rknightion/rfc6035-2otel/internal/otelexport"
@@ -180,22 +184,42 @@ type providers struct {
 }
 
 func newProviders(ctx context.Context, cfg config.Config) (*providers, error) {
+	if err := cfg.ValidateOTLP(); err != nil {
+		return nil, err
+	}
 	var metricExporter sdkmetric.Exporter
 	var logExporter sdklog.Exporter
 	var err error
 	switch cfg.OTLP.Protocol {
 	case "http":
-		metricExporter, err = otlpmetrichttp.New(ctx,
+		metricsClient, err := newOTLPHTTPClient(cfg.OTLP.Endpoint, "METRICS")
+		if err != nil {
+			return nil, fmt.Errorf("configure OTLP/HTTP metric client: %w", err)
+		}
+		metricOpts := []otlpmetrichttp.Option{
 			otlpmetrichttp.WithEndpointURL(otlpHTTPURL(cfg.OTLP.Endpoint, "metrics")),
-			otlpmetrichttp.WithHeaders(cfg.OTLP.Headers),
-		)
+			otlpmetrichttp.WithHTTPClient(metricsClient),
+		}
+		if len(cfg.OTLP.Headers) > 0 {
+			metricOpts = append(metricOpts, otlpmetrichttp.WithHeaders(cfg.OTLP.Headers))
+		}
+		metricExporter, err = otlpmetrichttp.New(ctx, metricOpts...)
 		if err != nil {
 			return nil, fmt.Errorf("create OTLP/HTTP metric exporter: %w", err)
 		}
-		logExporter, err = otlploghttp.New(ctx,
+
+		logsClient, err := newOTLPHTTPClient(cfg.OTLP.Endpoint, "LOGS")
+		if err != nil {
+			return nil, fmt.Errorf("configure OTLP/HTTP log client: %w", err)
+		}
+		logOpts := []otlploghttp.Option{
 			otlploghttp.WithEndpointURL(otlpHTTPURL(cfg.OTLP.Endpoint, "logs")),
-			otlploghttp.WithHeaders(cfg.OTLP.Headers),
-		)
+			otlploghttp.WithHTTPClient(logsClient),
+		}
+		if len(cfg.OTLP.Headers) > 0 {
+			logOpts = append(logOpts, otlploghttp.WithHeaders(cfg.OTLP.Headers))
+		}
+		logExporter, err = otlploghttp.New(ctx, logOpts...)
 		if err != nil {
 			return nil, fmt.Errorf("create OTLP/HTTP log exporter: %w", err)
 		}
@@ -204,17 +228,20 @@ func newProviders(ctx context.Context, cfg config.Config) (*providers, error) {
 		if parseErr != nil {
 			return nil, parseErr
 		}
-		metricOptions := []otlpmetricgrpc.Option{
-			otlpmetricgrpc.WithEndpoint(endpoint),
-			otlpmetricgrpc.WithHeaders(cfg.OTLP.Headers),
-		}
-		logOptions := []otlploggrpc.Option{
-			otlploggrpc.WithEndpoint(endpoint),
-			otlploggrpc.WithHeaders(cfg.OTLP.Headers),
-		}
+		var metricOptions []otlpmetricgrpc.Option
+		var logOptions []otlploggrpc.Option
 		if insecure {
-			metricOptions = append(metricOptions, otlpmetricgrpc.WithInsecure())
-			logOptions = append(logOptions, otlploggrpc.WithInsecure())
+			metricOptions = append(metricOptions, otlpmetricgrpc.WithEndpoint(endpoint), otlpmetricgrpc.WithInsecure())
+			logOptions = append(logOptions, otlploggrpc.WithEndpoint(endpoint), otlploggrpc.WithInsecure())
+		} else {
+			// Pass an explicit https:// target so OTEL_EXPORTER_OTLP_*INSECURE
+			// cannot downgrade TLS-enabled or bare host:port gRPC endpoints.
+			metricOptions = append(metricOptions, otlpmetricgrpc.WithEndpointURL("https://"+endpoint))
+			logOptions = append(logOptions, otlploggrpc.WithEndpointURL("https://"+endpoint))
+		}
+		if len(cfg.OTLP.Headers) > 0 {
+			metricOptions = append(metricOptions, otlpmetricgrpc.WithHeaders(cfg.OTLP.Headers))
+			logOptions = append(logOptions, otlploggrpc.WithHeaders(cfg.OTLP.Headers))
 		}
 		metricExporter, err = otlpmetricgrpc.New(ctx, metricOptions...)
 		if err != nil {
@@ -278,6 +305,135 @@ func parseErrorType(err error) string {
 
 func (p *providers) Shutdown(ctx context.Context) error {
 	return errors.Join(p.metrics.Shutdown(ctx), p.logs.Shutdown(ctx))
+}
+
+var errHTTPRedirectNotAllowed = errors.New("HTTP redirects are not allowed")
+
+// newOTLPHTTPClient constructs a non-redirecting HTTP client while preserving
+// the standard OTel environment timeout, TLS certificate, and proxy settings
+// that WithHTTPClient would otherwise bypass.
+func newOTLPHTTPClient(endpoint, signalPrefix string) (*http.Client, error) {
+	parsed, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	insecure := parsed.Scheme == "http"
+
+	proxyFunc := httpproxy.FromEnvironment().ProxyFunc()
+	transport := &http.Transport{
+		Proxy: func(req *http.Request) (*url.URL, error) {
+			return proxyFunc(req.URL)
+		},
+		DialContext: (&net.Dialer{
+			Timeout:   30 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          100,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+	}
+
+	if tlsCfg := otlpHTTPTLSFromEnv(signalPrefix); tlsCfg != nil {
+		if insecure {
+			return nil, errors.New("insecure HTTP endpoint cannot use TLS client configuration")
+		}
+		transport.TLSClientConfig = tlsCfg
+	}
+
+	return &http.Client{
+		Transport: transport,
+		Timeout:   otlpHTTPTimeoutFromEnv(signalPrefix),
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return errHTTPRedirectNotAllowed
+		},
+	}, nil
+}
+
+func otlpHTTPTimeoutFromEnv(signalPrefix string) time.Duration {
+	const defaultTimeout = 10 * time.Second
+	for _, key := range []string{
+		"OTEL_EXPORTER_OTLP_" + signalPrefix + "_TIMEOUT",
+		"OTEL_EXPORTER_OTLP_TIMEOUT",
+	} {
+		if raw := strings.TrimSpace(os.Getenv(key)); raw != "" {
+			ms, err := strconv.Atoi(raw)
+			if err == nil {
+				return time.Duration(ms) * time.Millisecond
+			}
+			otel.Handle(fmt.Errorf("invalid %s value %q: %w", key, raw, err))
+		}
+	}
+	return defaultTimeout
+}
+
+func otlpHTTPTLSFromEnv(signalPrefix string) *tls.Config {
+	var rootCAs *x509.CertPool
+	var tlsErr error
+	for _, key := range []string{
+		"OTEL_EXPORTER_OTLP_" + signalPrefix + "_CERTIFICATE",
+		"OTEL_EXPORTER_OTLP_CERTIFICATE",
+	} {
+		if path := strings.TrimSpace(os.Getenv(key)); path != "" {
+			rootCAs, tlsErr = loadCertPool(path)
+			break
+		}
+	}
+	var certs []tls.Certificate
+	for _, pair := range [][2]string{
+		{"OTEL_EXPORTER_OTLP_" + signalPrefix + "_CLIENT_CERTIFICATE", "OTEL_EXPORTER_OTLP_" + signalPrefix + "_CLIENT_KEY"},
+		{"OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE", "OTEL_EXPORTER_OTLP_CLIENT_KEY"},
+	} {
+		certPath := strings.TrimSpace(os.Getenv(pair[0]))
+		keyPath := strings.TrimSpace(os.Getenv(pair[1]))
+		if certPath != "" && keyPath != "" {
+			var err error
+			certs, err = loadClientCertificates(certPath, keyPath)
+			tlsErr = errors.Join(tlsErr, err)
+			break
+		}
+	}
+	if tlsErr != nil {
+		otel.Handle(fmt.Errorf("load OTLP TLS configuration: %w", tlsErr))
+		return nil
+	}
+	if rootCAs == nil && len(certs) == 0 {
+		return nil
+	}
+	return &tls.Config{
+		RootCAs:      rootCAs,
+		Certificates: certs,
+		MinVersion:   tls.VersionTLS12,
+	}
+}
+
+func loadCertPool(path string) (*x509.CertPool, error) {
+	pemBytes, err := os.ReadFile(path) //nolint:gosec // G304: path comes from operator-configured OTLP TLS environment variables.
+	if err != nil {
+		return nil, err
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pemBytes) {
+		return nil, errors.New("certificate not added")
+	}
+	return pool, nil
+}
+
+func loadClientCertificates(certPath, keyPath string) ([]tls.Certificate, error) {
+	certPEM, err := os.ReadFile(certPath) //nolint:gosec // G304: path comes from operator-configured OTLP TLS environment variables.
+	if err != nil {
+		return nil, err
+	}
+	keyPEM, err := os.ReadFile(keyPath) //nolint:gosec // G304: path comes from operator-configured OTLP TLS environment variables.
+	if err != nil {
+		return nil, err
+	}
+	cert, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		return nil, err
+	}
+	return []tls.Certificate{cert}, nil
 }
 
 func otlpHTTPURL(base, signal string) string {
