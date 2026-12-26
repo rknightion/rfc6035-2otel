@@ -14,10 +14,12 @@ package otelexport
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -40,6 +42,7 @@ type Report struct {
 	Dialect       string
 	ReportType    string
 	CallID        string
+	Timestamp     time.Time
 	SourceAddress string
 	SourcePort    int
 	RawReport     string
@@ -183,6 +186,9 @@ func (e *Exporter) Export(ctx context.Context, report Report) {
 	e.recordJitter(ctx, report.RemoteMAJ, base, semconv.ReportSideRemote, semconv.JitterKindMeanAbsolute)
 
 	record := log.Record{}
+	if !report.Timestamp.IsZero() {
+		record.SetTimestamp(report.Timestamp)
+	}
 	record.SetEventName(semconv.ReportReceivedEvent)
 	record.SetSeverity(log.SeverityInfo)
 	record.SetBody(attribute.StringValue(report.RawReport))
@@ -191,7 +197,7 @@ func (e *Exporter) Export(ctx context.Context, report Report) {
 }
 
 func (e *Exporter) recordDirection(ctx context.Context, histogram metric.Float64Histogram, value *float64, base []attribute.KeyValue, side attribute.KeyValue, scale float64) {
-	if value == nil {
+	if value == nil || math.IsNaN(*value) || math.IsInf(*value, 0) {
 		return
 	}
 	converted := *value * scale
@@ -200,7 +206,7 @@ func (e *Exporter) recordDirection(ctx context.Context, histogram metric.Float64
 }
 
 func (e *Exporter) recordJitter(ctx context.Context, value *float64, base []attribute.KeyValue, side, kind attribute.KeyValue) {
-	if value == nil {
+	if value == nil || math.IsNaN(*value) || math.IsInf(*value, 0) {
 		return
 	}
 	attrs := append(append([]attribute.KeyValue{}, base...), side, kind)
