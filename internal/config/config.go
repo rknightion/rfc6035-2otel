@@ -6,9 +6,12 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"go.yaml.in/yaml/v3"
 
@@ -171,13 +174,7 @@ func (c Config) Validate() error {
 	if c.Listen.Port < 1 || c.Listen.Port > 65535 {
 		return fmt.Errorf("listen.port must be between 1 and 65535")
 	}
-	if strings.TrimSpace(c.OTLP.Endpoint) == "" {
-		return fmt.Errorf("otlp.endpoint is required")
-	}
-	if c.OTLP.Protocol != "http" && c.OTLP.Protocol != "grpc" {
-		return fmt.Errorf("otlp.protocol must be http or grpc")
-	}
-	if err := validateEndpoint(c.OTLP.Endpoint, c.OTLP.Protocol); err != nil {
+	if err := c.ValidateOTLP(); err != nil {
 		return err
 	}
 	if c.DedupeWindow <= 0 {
@@ -225,7 +222,27 @@ func (c Config) Validate() error {
 	return nil
 }
 
-func validateEndpoint(endpoint, protocol string) error {
+// ValidateOTLP verifies that the OTLP endpoint, protocol, and transport-header
+// configuration are valid and do not send credential headers over unencrypted
+// transport to a non-loopback host.
+func (c Config) ValidateOTLP() error {
+	if strings.TrimSpace(c.OTLP.Endpoint) == "" {
+		return fmt.Errorf("otlp.endpoint is required")
+	}
+	if c.OTLP.Protocol != "http" && c.OTLP.Protocol != "grpc" {
+		return fmt.Errorf("otlp.protocol must be http or grpc")
+	}
+	host, unencrypted, err := validateEndpoint(c.OTLP.Endpoint, c.OTLP.Protocol)
+	if err != nil {
+		return err
+	}
+	if !unencrypted || isLoopbackHost(host) {
+		return nil
+	}
+	return validateUnencryptedHeaders(c.OTLP.Headers, os.Getenv)
+}
+
+func validateEndpoint(endpoint, protocol string) (host string, unencrypted bool, err error) {
 	// A bare gRPC endpoint is a TLS target, not a URL. Parse its authority
 	// with the same URL checks without rewriting the configured endpoint.
 	bareGRPC := protocol == "grpc" && !strings.Contains(endpoint, "://")
@@ -235,17 +252,159 @@ func validateEndpoint(endpoint, protocol string) error {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		if protocol == "grpc" {
-			return fmt.Errorf("otlp.endpoint must be a host with optional port or an http:// or https:// URL")
+			return "", false, fmt.Errorf("otlp.endpoint must be a host with optional port or an http:// or https:// URL")
 		}
-		return fmt.Errorf("otlp.endpoint must be an http:// or https:// URL with a host")
+		return "", false, fmt.Errorf("otlp.endpoint must be an http:// or https:// URL with a host")
 	}
 	if u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(endpoint, "#") {
-		return fmt.Errorf("otlp.endpoint must not contain user information, a query, or a fragment")
+		return "", false, fmt.Errorf("otlp.endpoint must not contain user information, a query, or a fragment")
 	}
 	if protocol == "grpc" && u.Path != "" && (bareGRPC || u.Path != "/") {
-		return fmt.Errorf("otlp.endpoint for gRPC must contain only a host and optional port")
+		return "", false, fmt.Errorf("otlp.endpoint for gRPC must contain only a host and optional port")
+	}
+	return u.Hostname(), u.Scheme == "http", nil
+}
+
+func isLoopbackHost(host string) bool {
+	trimmed := strings.TrimSpace(host)
+	normalized := strings.TrimSuffix(strings.ToLower(trimmed), ".")
+	if normalized == "localhost" || strings.HasSuffix(normalized, ".localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(trimmed)
+	return err == nil && ip.Zone() == "" && ip.Unmap().IsLoopback()
+}
+
+type otlpSignal struct {
+	envHeadersKey   string
+	rejectMalformed bool
+}
+
+var activeOTLPSignals = []otlpSignal{
+	// Metrics exporters use otlpmetric*, which accepts the first non-whitespace
+	// header env var and skips invalid entries within it.
+	{envHeadersKey: "OTEL_EXPORTER_OTLP_METRICS_HEADERS", rejectMalformed: false},
+	// Logs exporters use otlplog*, which rejects the candidate and falls back to
+	// OTEL_EXPORTER_OTLP_HEADERS if any comma-separated entry fails parsing.
+	{envHeadersKey: "OTEL_EXPORTER_OTLP_LOGS_HEADERS", rejectMalformed: true},
+}
+
+func validateUnencryptedHeaders(headers map[string]string, getenv func(string) string) error {
+	// Explicit otlp.headers are passed to both metrics and logs exporters via
+	// WithHeaders, which overrides OTEL_EXPORTER_OTLP*_HEADERS in the OTel Go SDK.
+	if len(headers) > 0 {
+		keys := make([]string, 0, len(headers))
+		for k := range headers {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if isCredentialHeader(k) {
+				return fmt.Errorf("otlp.headers header %q requires TLS (https:// or TLS-enabled gRPC) for non-loopback endpoint", k)
+			}
+		}
+		return nil
+	}
+
+	for _, sig := range activeOTLPSignals {
+		envKey, keys := effectiveSignalEnvHeaders(sig, getenv)
+		for _, header := range keys {
+			if isCredentialHeader(header) {
+				return fmt.Errorf("%s header %q requires TLS (https:// or TLS-enabled gRPC) for non-loopback endpoint", envKey, header)
+			}
+		}
 	}
 	return nil
+}
+
+func effectiveSignalEnvHeaders(sig otlpSignal, getenv func(string) string) (string, []string) {
+	for _, envKey := range []string{sig.envHeadersKey, "OTEL_EXPORTER_OTLP_HEADERS"} {
+		rawVal := getenv(envKey)
+		if sig.rejectMalformed {
+			if rawVal == "" {
+				continue
+			}
+			keys, valid := parseOTelHeaderKeys(rawVal)
+			if valid {
+				return envKey, keys
+			}
+			continue
+		}
+		if strings.TrimSpace(rawVal) == "" {
+			continue
+		}
+		keys, _ := parseOTelHeaderKeys(rawVal)
+		return envKey, keys
+	}
+	return "", nil
+}
+
+func parseOTelHeaderKeys(raw string) (keys []string, valid bool) {
+	valid = true
+	seen := make(map[string]struct{})
+	for pair := range strings.SplitSeq(raw, ",") {
+		rawKey, rawVal, found := strings.Cut(pair, "=")
+		if !found {
+			valid = false
+			continue
+		}
+		key := strings.TrimSpace(rawKey)
+		if !isOTelHeaderKey(key) {
+			valid = false
+			continue
+		}
+		if _, err := url.PathUnescape(rawVal); err != nil {
+			valid = false
+			continue
+		}
+		if _, exists := seen[key]; !exists {
+			seen[key] = struct{}{}
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+	return keys, valid
+}
+
+func isOTelHeaderKey(key string) bool {
+	if key == "" {
+		return false
+	}
+	for _, r := range key {
+		if r > unicode.MaxASCII {
+			return false
+		}
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("!#$%&'*+-.^_`|~", r) {
+			return false
+		}
+	}
+	return true
+}
+
+func isCredentialHeader(key string) bool {
+	segments := strings.FieldsFunc(strings.ToLower(key), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	normalized := strings.Join(segments, "_")
+	for _, word := range []string{
+		"authorization",
+		"password",
+		"passwd",
+		"secret",
+		"credential",
+		"bearer",
+		"cookie",
+		"api_key",
+		"apikey",
+		"access_key",
+		"accesskey",
+		"token",
+	} {
+		if strings.Contains(normalized, word) {
+			return true
+		}
+	}
+	return slices.Contains(segments, "auth")
 }
 
 func senderIP(address string) netip.Addr {
