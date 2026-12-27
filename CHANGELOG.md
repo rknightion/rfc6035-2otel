@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1](https://github.com/rknightion/rfc6035-2otel/compare/v0.5.0...v0.5.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **deps:** update module go.yaml.in/yaml/v3 to v4 ([#456](https://github.com/rknightion/rfc6035-2otel/issues/456)) ([7d173c9](https://github.com/rknightion/rfc6035-2otel/commit/7d173c918795726eb895d78c5054a37565fa4574))
+* **deps:** update module golang.org/x/net to v0.65.0 ([#454](https://github.com/rknightion/rfc6035-2otel/issues/454)) ([e58f1ba](https://github.com/rknightion/rfc6035-2otel/commit/e58f1ba2b8886237974238f637fff745da8eb313))
+
 ## [0.5.0](https://github.com/rknightion/rfc6035-2otel/compare/v0.4.0...v0.5.0) (2026-12-27)
 
 
