@@ -27,6 +27,16 @@ archives:
         formats: [zip]
 checksum:
   name_template: "{{ .ProjectName }}_{{ .Version }}_SHA256SUMS"
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - "--bundle=${signature}"
+      - "${artifact}"
+      - "--yes"
+    artifacts: checksum
+    output: true
 release:
   draft: false
   # Without this, RC tags (vX.Y.Z-rc.N) publish as full GitHub releases and steal

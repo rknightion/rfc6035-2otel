@@ -76,7 +76,7 @@ Full operator documentation is published at **[m7kni.io/rfc6035-2otel](https://m
 - [Configuration](docs/configuration.md) and [Environment variables](docs/env-vars.md)
 - [Signals](docs/signals.md) and [Telemetry](docs/telemetry.md)
 - [Dialects](docs/dialects.md) and [Non-Poly compatibility testing](docs/compatibility.md)
-- [Security](docs/security.md), [Troubleshooting](docs/troubleshooting.md), and the [RFC 3611 RTCP-XR boundary](docs/rtcp-xr.md)
+- [Security](docs/security.md), [Verification](docs/verification.md), [Troubleshooting](docs/troubleshooting.md), and the [RFC 3611 RTCP-XR boundary](docs/rtcp-xr.md)
 
 ## Licence
 
