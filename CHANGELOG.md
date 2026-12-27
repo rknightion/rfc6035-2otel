@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0](https://github.com/rknightion/rfc6035-2otel/compare/v0.4.0...v0.5.0) (2026-12-27)
+
+
+### Features
+
+* **otlp:** validate transport for credential headers and disable HTTP redirects ([#443](https://github.com/rknightion/rfc6035-2otel/issues/443)) ([0339755](https://github.com/rknightion/rfc6035-2otel/commit/03397552ea2fd567bd58e1c16f853e40a54fbc97))
+
+
+### Bug Fixes
+
+* **sip:** normalize all IANA-registered compact SIP header forms ([#446](https://github.com/rknightion/rfc6035-2otel/issues/446)) ([e2ba088](https://github.com/rknightion/rfc6035-2otel/commit/e2ba088ab6dedbbcfe3cf6f2d8cf36a3ee70922d))
+* **vqreport:** scope parsed metrics by RFC 6035 field group ([#450](https://github.com/rknightion/rfc6035-2otel/issues/450)) ([17d4b7f](https://github.com/rknightion/rfc6035-2otel/commit/17d4b7f350478ba2f1c776ea67bad494b6b558c9))
+
 ## [0.4.0](https://github.com/rknightion/rfc6035-2otel/compare/v0.3.2...v0.4.0) (2026-12-26)
 
 
