@@ -42,7 +42,7 @@ cloud-bootstrap: setup
     scratch="$(mktemp -d)"
     trap 'rm -rf "$scratch"' EXIT
     go build -mod=readonly ./...
-    go test -mod=readonly -race -c -o "$scratch/" ./...
+    CGO_ENABLED=1 go test -mod=readonly -race -c -o "$scratch/" ./...
     GOBIN="$scratch" go install golang.org/x/vuln/cmd/govulncheck@{{ govulncheck_version }}
 
 # Install the pinned linter used by just lint.
@@ -109,7 +109,7 @@ vet:
 [group('check')]
 [no-exit-message]
 test filter="": test-python
-    if [ -n "{{ filter }}" ]; then go test -race -run '{{ filter }}' ./...; else go test -race ./...; fi
+    if [ -n "{{ filter }}" ]; then CGO_ENABLED=1 go test -race -run '{{ filter }}' ./...; else CGO_ENABLED=1 go test -race ./...; fi
 
 # Verify go.mod and go.sum need no changes.
 [group('check')]
