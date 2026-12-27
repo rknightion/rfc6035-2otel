@@ -307,6 +307,29 @@ func (l *Listener) senderName(remote net.Addr) string {
 	return name
 }
 
+// IANA-registered single-letter compact SIP header forms (RFC 3261 and extensions).
+var compactHeaderNames = [...]struct{ long, compact string }{
+	{"accept-contact", "a"},
+	{"referred-by", "b"},
+	{"content-type", "c"},
+	{"request-disposition", "d"},
+	{"content-encoding", "e"},
+	{"from", "f"},
+	{"call-id", "i"},
+	{"reject-contact", "j"},
+	{"supported", "k"},
+	{"content-length", "l"},
+	{"contact", "m"},
+	{"event", "o"},
+	{"refer-to", "r"},
+	{"subject", "s"},
+	{"to", "t"},
+	{"allow-events", "u"},
+	{"via", "v"},
+	{"session-expires", "x"},
+	{"identity", "y"},
+}
+
 type request struct {
 	method  string
 	headers map[string]string
@@ -353,18 +376,16 @@ func parseRequest(data []byte) (request, error) {
 		r.headers[name] = strings.Join(values, " ")
 	}
 	// Resolve compact spellings after unfolding. A non-empty long value wins.
-	for _, names := range [...]struct{ long, compact string }{
-		{"via", "v"}, {"from", "f"}, {"to", "t"}, {"call-id", "i"}, {"cseq", ""},
-	} {
-		value := r.headers[names.long]
-		if names.compact != "" {
-			if value == "" {
-				value = r.headers[names.compact]
+	for _, names := range compactHeaderNames {
+		if value, ok := r.headers[names.compact]; ok {
+			if r.headers[names.long] == "" {
 				r.headers[names.long] = value
 			}
 			delete(r.headers, names.compact)
 		}
-		if value == "" {
+	}
+	for _, name := range [...]string{"via", "from", "to", "call-id", "cseq"} {
+		if r.headers[name] == "" {
 			return request{}, errors.New("sip: missing mandatory header")
 		}
 	}
