@@ -73,6 +73,24 @@ func TestRunRejectsRemotePlaintextAuthorizationHeader(t *testing.T) {
 			endpoint: "http://collector.example.test:4317",
 			yamlHdrs: fmt.Sprintf("  headers:\n    Authorization: \"Bearer %s\"\n", secret),
 		},
+		{
+			name:     "http otel headers inherited by logs when only metrics overridden",
+			protocol: "http",
+			endpoint: "http://collector.example.test:4318",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_HEADERS":         "Authorization=Bearer " + secret,
+				"OTEL_EXPORTER_OTLP_METRICS_HEADERS": "X-Signal=metrics",
+			},
+		},
+		{
+			name:     "http otel metrics credential header despite https per-signal endpoint env",
+			protocol: "http",
+			endpoint: "http://collector.example.test:4318",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_METRICS_HEADERS":  "Authorization=Bearer " + secret,
+				"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "https://secure.example.test:4318/v1/metrics",
+			},
+		},
 	}
 
 	for _, tc := range cases {
@@ -408,5 +426,111 @@ func TestOTLPGRPCBareTLSWorks(t *testing.T) {
 		if auth != "Bearer grpc-tls-token" {
 			t.Errorf("gRPC request %d authorization = %q, want Bearer grpc-tls-token", i, auth)
 		}
+	}
+}
+
+func TestOTLPHeaderPrecedenceAndUnusedSignals(t *testing.T) {
+	const secret = "synthetic-unused-secret"
+
+	cases := []struct {
+		name        string
+		cfgHeaders  map[string]string
+		envVars     map[string]string
+		wantHeaders map[string]map[string]string
+	}{
+		{
+			name: "unused traces and profiles credential headers do not block or get sent",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_TRACES_HEADERS":   "Authorization=Bearer " + secret,
+				"OTEL_EXPORTER_OTLP_PROFILES_HEADERS": "X-API-Key=" + secret,
+			},
+		},
+		{
+			name: "per-signal overrides replace OTEL_EXPORTER_OTLP_HEADERS",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_HEADERS":         "Authorization=Bearer " + secret,
+				"OTEL_EXPORTER_OTLP_METRICS_HEADERS": "X-Signal=metrics",
+				"OTEL_EXPORTER_OTLP_LOGS_HEADERS":    "X-Signal=logs",
+			},
+			wantHeaders: map[string]map[string]string{
+				"/v1/metrics": {"X-Signal": "metrics"},
+				"/v1/logs":    {"X-Signal": "logs"},
+			},
+		},
+		{
+			name:       "explicit otlp.headers override OTEL_EXPORTER_OTLP* env headers",
+			cfgHeaders: map[string]string{"X-App": "collector"},
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_HEADERS":         "Authorization=Bearer " + secret,
+				"OTEL_EXPORTER_OTLP_METRICS_HEADERS": "X-API-Key=" + secret,
+				"OTEL_EXPORTER_OTLP_LOGS_HEADERS":    "X-Auth-Token=" + secret,
+			},
+			wantHeaders: map[string]map[string]string{
+				"/v1/metrics": {"X-App": "collector"},
+				"/v1/logs":    {"X-App": "collector"},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			received := make(map[string]http.Header)
+			proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				received[r.URL.Path] = r.Header.Clone()
+				mu.Unlock()
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer proxySrv.Close()
+
+			t.Setenv("HTTP_PROXY", proxySrv.URL)
+			t.Setenv("NO_PROXY", "")
+			for k, v := range tc.envVars {
+				t.Setenv(k, v)
+			}
+
+			cfg := config.Default()
+			cfg.OTLP.Protocol = "http"
+			cfg.OTLP.Endpoint = "http://collector.example.invalid:4318"
+			if len(tc.cfgHeaders) > 0 {
+				cfg.OTLP.Headers = tc.cfgHeaders
+			}
+
+			p, err := newProviders(t.Context(), cfg)
+			if err != nil {
+				t.Fatalf("newProviders() unexpected error: %v", err)
+			}
+			t.Cleanup(func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				defer cancel()
+				_ = p.Shutdown(ctx)
+			})
+
+			for _, signal := range []string{"metrics", "logs"} {
+				if err := exportThreeItems(t, p, signal); err != nil {
+					t.Fatalf("%s ForceFlush failed: %v", signal, err)
+				}
+			}
+
+			mu.Lock()
+			defer mu.Unlock()
+			for _, path := range []string{"/v1/metrics", "/v1/logs"} {
+				hdrs, ok := received[path]
+				if !ok {
+					t.Fatalf("collector received no request for %s", path)
+				}
+				for _, forbidden := range []string{"Authorization", "X-Api-Key", "X-Auth-Token"} {
+					if got := hdrs.Get(forbidden); got != "" {
+						t.Errorf("%s unexpectedly sent %s=%q", path, forbidden, got)
+					}
+				}
+				for k, want := range tc.wantHeaders[path] {
+					if got := hdrs.Get(k); got != want {
+						t.Errorf("%s header %s = %q, want %q", path, k, got, want)
+					}
+				}
+			}
+		})
 	}
 }

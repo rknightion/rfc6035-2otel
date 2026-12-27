@@ -84,6 +84,70 @@ func TestLoadRejectsCredentialHeadersOverUnencryptedNonLoopback(t *testing.T) {
 			wantKey: "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
 		},
 		{
+			name:     "http otel headers inherited by logs when only metrics overridden",
+			protocol: "http",
+			endpoint: "http://collector.example.test:4318",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_HEADERS":         "Authorization=Bearer " + secret,
+				"OTEL_EXPORTER_OTLP_METRICS_HEADERS": "X-Tenant=team-a",
+			},
+			wantKey: "OTEL_EXPORTER_OTLP_HEADERS",
+		},
+		{
+			name:     "http otel headers inherited by metrics when only logs overridden",
+			protocol: "http",
+			endpoint: "http://collector.example.test:4318",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_HEADERS":      "Authorization=Bearer " + secret,
+				"OTEL_EXPORTER_OTLP_LOGS_HEADERS": "X-Tenant=team-a",
+			},
+			wantKey: "OTEL_EXPORTER_OTLP_HEADERS",
+		},
+		{
+			name:     "http otel headers inherited when metrics override is whitespace",
+			protocol: "http",
+			endpoint: "http://collector.example.test:4318",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_HEADERS":         "Authorization=Bearer " + secret,
+				"OTEL_EXPORTER_OTLP_METRICS_HEADERS": "   ",
+				"OTEL_EXPORTER_OTLP_LOGS_HEADERS":    "X-Tenant=team-a",
+			},
+			wantKey: "OTEL_EXPORTER_OTLP_HEADERS",
+		},
+		{
+			name:     "http otel headers inherited when logs override is malformed",
+			protocol: "http",
+			endpoint: "http://collector.example.test:4318",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_HEADERS":         "Authorization=Bearer " + secret,
+				"OTEL_EXPORTER_OTLP_METRICS_HEADERS": "X-Tenant=team-a",
+				"OTEL_EXPORTER_OTLP_LOGS_HEADERS":    "malformed-no-equals",
+			},
+			wantKey: "OTEL_EXPORTER_OTLP_HEADERS",
+		},
+		{
+			name:     "http otel metrics credential header despite https per-signal endpoint env",
+			protocol: "http",
+			endpoint: "http://collector.example.test:4318",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_HEADERS":          "X-Tenant=team-a",
+				"OTEL_EXPORTER_OTLP_METRICS_HEADERS":  "x-api-key=" + secret,
+				"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "https://secure.example.test:4318/v1/metrics",
+			},
+			wantKey: "OTEL_EXPORTER_OTLP_METRICS_HEADERS",
+		},
+		{
+			name:     "http otel logs credential header despite https per-signal endpoint env",
+			protocol: "http",
+			endpoint: "http://collector.example.test:4318",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_HEADERS":       "X-Tenant=team-a",
+				"OTEL_EXPORTER_OTLP_LOGS_HEADERS":  "X-Auth-Token=" + secret,
+				"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "https://secure.example.test:4318/v1/logs",
+			},
+			wantKey: "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+		},
+		{
 			name:     "grpc insecure yaml authorization",
 			protocol: "grpc",
 			endpoint: "http://collector.example.test:4317",
@@ -231,6 +295,71 @@ func TestLoadAllowsSafeTransportAndNonCredentialHeaders(t *testing.T) {
 			name:     "http remote no headers",
 			protocol: "http",
 			endpoint: "http://collector.example.test:4318",
+		},
+		{
+			name:     "http remote unused traces credential header",
+			protocol: "http",
+			endpoint: "http://collector.example.test:4318",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_TRACES_HEADERS": "Authorization=Bearer " + secret,
+			},
+		},
+		{
+			name:     "http remote unused profiles credential header",
+			protocol: "http",
+			endpoint: "http://collector.example.test:4318",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_PROFILES_HEADERS": "X-API-Key=" + secret,
+			},
+		},
+		{
+			name:     "grpc insecure remote unused traces credential header",
+			protocol: "grpc",
+			endpoint: "http://collector.example.test:4317",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_TRACES_HEADERS": "Authorization=Bearer " + secret,
+			},
+		},
+		{
+			name:     "http remote both active signals override otel headers",
+			protocol: "http",
+			endpoint: "http://collector.example.test:4318",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_HEADERS":         "Authorization=Bearer " + secret,
+				"OTEL_EXPORTER_OTLP_METRICS_HEADERS": "X-Tenant=metrics",
+				"OTEL_EXPORTER_OTLP_LOGS_HEADERS":    "X-Tenant=logs",
+			},
+		},
+		{
+			name:     "http remote explicit yaml headers override otel env headers",
+			protocol: "http",
+			endpoint: "http://collector.example.test:4318",
+			yamlHdrs: map[string]string{"X-Tenant": "team-a"},
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_HEADERS":         "Authorization=Bearer " + secret,
+				"OTEL_EXPORTER_OTLP_METRICS_HEADERS": "X-API-Key=" + secret,
+				"OTEL_EXPORTER_OTLP_LOGS_HEADERS":    "X-Auth-Token=" + secret,
+			},
+		},
+		{
+			name:     "https remote per-signal credential headers despite http per-signal endpoint env",
+			protocol: "http",
+			endpoint: "https://collector.example.test:4318",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_METRICS_HEADERS":  "Authorization=Bearer " + secret,
+				"OTEL_EXPORTER_OTLP_LOGS_HEADERS":     "X-API-Key=" + secret,
+				"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://insecure.example.test:4318/v1/metrics",
+				"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT":    "http://insecure.example.test:4318/v1/logs",
+			},
+		},
+		{
+			name:     "http loopback per-signal credential headers",
+			protocol: "http",
+			endpoint: "http://127.0.0.1:4318",
+			envVars: map[string]string{
+				"OTEL_EXPORTER_OTLP_METRICS_HEADERS": "Authorization=Bearer " + secret,
+				"OTEL_EXPORTER_OTLP_LOGS_HEADERS":    "X-API-Key=" + secret,
+			},
 		},
 	}
 

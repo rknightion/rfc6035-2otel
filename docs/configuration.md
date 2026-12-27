@@ -64,8 +64,10 @@ Headers are passed to both OTLP exporters. Put credentials in environment variab
 your deployment platform's secret mechanism, not in a committed YAML file.
 
 Credential headers (such as `Authorization`, `Proxy-Authorization`, `Cookie`,
-`X-API-Key`, and `*Token`, `*Secret`, or `*Auth` headers) from `otlp.headers`,
-`RFC6035_2OTEL_OTLP__HEADERS__*`, or `OTEL_EXPORTER_OTLP_*HEADERS` require TLS
+`X-API-Key`, and `*Token`, `*Secret`, or `*Auth` headers) effective for the metrics
+or logs exporters (from `otlp.headers`, `RFC6035_2OTEL_OTLP__HEADERS__*`,
+`OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_METRICS_HEADERS`, or
+`OTEL_EXPORTER_OTLP_LOGS_HEADERS`) require TLS
 (`https://` for HTTP, or `https://` or a bare `host:port` for gRPC) unless the
 endpoint host is a loopback address (`localhost`, `*.localhost`, `127.0.0.0/8`, or
 `::1`). Startup fails if a credential header is configured for an unencrypted
