@@ -195,6 +195,81 @@ func TestExportPipelineEventTimestampAndUnavailableFiltering(t *testing.T) {
 	})
 }
 
+func TestExportPipelineVendorAndGroupScopedMetrics(t *testing.T) {
+	publish := sip.Publish{
+		CallID:     "sip-call",
+		CSeq:       "1 PUBLISH",
+		RemoteAddr: &net.UDPAddr{IP: net.ParseIP("192.0.2.8"), Port: 5060},
+	}
+	exportOne := func(t *testing.T, body string) (metricdata.ResourceMetrics, sdklog.Record) {
+		t.Helper()
+		parsed, err := vqreport.Parse(body)
+		if err != nil {
+			t.Fatalf("Parse failed: %v", err)
+		}
+		reader := sdkmetric.NewManualReader()
+		mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+		logs := &testLogExporter{}
+		lp := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewSimpleProcessor(logs)))
+		t.Cleanup(func() { _ = mp.Shutdown(context.Background()); _ = lp.Shutdown(context.Background()) })
+
+		exporter, err := otelexport.New(mp, lp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := publish
+		p.Body = []byte(body)
+		exporter.Export(context.Background(), exportReport(parsed, p))
+
+		var rm metricdata.ResourceMetrics
+		if err := reader.Collect(context.Background(), &rm); err != nil {
+			t.Fatal(err)
+		}
+		if len(logs.records) != 1 {
+			t.Fatalf("log records = %d, want 1", len(logs.records))
+		}
+		return rm, logs.records[0]
+	}
+
+	t.Run("X-Vendor after QualityEst does not overwrite exported MOSLQ", func(t *testing.T) {
+		rm, rec := exportOne(t, "VQSessionReport: CallTerm\nCallID: c-ext-1\nLocalMetrics:\n"+
+			"QualityEst: MOSLQ=3.1\nX-Vendor: MOSLQ=4.2\n")
+		var sum float64
+		var count uint64
+		for _, sm := range rm.ScopeMetrics {
+			for _, m := range sm.Metrics {
+				if m.Name != "rfc6035.call.mos_lq" {
+					continue
+				}
+				hist := m.Data.(metricdata.Histogram[float64])
+				for _, dp := range hist.DataPoints {
+					count += dp.Count
+					sum += dp.Sum
+				}
+			}
+		}
+		if count != 1 || sum != 3.1 {
+			t.Fatalf("rfc6035.call.mos_lq count=%d sum=%v, want count=1 sum=3.1", count, sum)
+		}
+		attrs := logAttrsMap(rec)
+		if attrs["rfc6035.field.x_vendor_moslq"] != "4.2" {
+			t.Fatalf("log attr rfc6035.field.x_vendor_moslq = %q, want 4.2", attrs["rfc6035.field.x_vendor_moslq"])
+		}
+	})
+
+	t.Run("X-Vendor alone emits no MOSLQ metric", func(t *testing.T) {
+		rm, rec := exportOne(t, "VQSessionReport: CallTerm\nCallID: c-ext-2\nLocalMetrics:\n"+
+			"X-Vendor: MOSLQ=4.2\n")
+		if len(rm.ScopeMetrics) != 0 {
+			t.Fatalf("X-Vendor alone produced %d metric scopes, want 0", len(rm.ScopeMetrics))
+		}
+		attrs := logAttrsMap(rec)
+		if attrs["rfc6035.field.x_vendor_moslq"] != "4.2" {
+			t.Fatalf("log attr rfc6035.field.x_vendor_moslq = %q, want 4.2", attrs["rfc6035.field.x_vendor_moslq"])
+		}
+	})
+}
+
 type testLogExporter struct {
 	mu      sync.Mutex
 	records []sdklog.Record
