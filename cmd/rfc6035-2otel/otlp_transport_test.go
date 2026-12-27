@@ -534,3 +534,70 @@ func TestOTLPHeaderPrecedenceAndUnusedSignals(t *testing.T) {
 		})
 	}
 }
+
+func TestOTLPHTTPAllowsInheritedTLSEnvOnPlaintextEndpoint(t *testing.T) {
+	dir := t.TempDir()
+	clientCertPath, clientKeyPath := generateTestClientCert(t, dir)
+
+	// Generate a valid self-signed CA certificate for inherited OTLP TLS env vars.
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	caPath := writeTestCertPEM(t, dir, "ca.crt", srv.Certificate().Raw)
+	srv.Close()
+
+	var mu sync.Mutex
+	var gotPaths []string
+	httpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		gotPaths = append(gotPaths, r.URL.Path)
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer httpSrv.Close()
+
+	t.Setenv("OTEL_EXPORTER_OTLP_CERTIFICATE", caPath)
+	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_CERTIFICATE", caPath)
+	t.Setenv("OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE", clientCertPath)
+	t.Setenv("OTEL_EXPORTER_OTLP_CLIENT_KEY", clientKeyPath)
+	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_CLIENT_CERTIFICATE", clientCertPath)
+	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_CLIENT_KEY", clientKeyPath)
+
+	cfg := config.Default()
+	cfg.OTLP.Protocol = "http"
+	cfg.OTLP.Endpoint = httpSrv.URL
+
+	p, err := newProviders(t.Context(), cfg)
+	if err != nil {
+		t.Fatalf("newProviders() failed on plaintext HTTP endpoint with inherited TLS env vars: %v", err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = p.Shutdown(ctx)
+	})
+
+	for _, signal := range []string{"metrics", "logs"} {
+		if err := exportThreeItems(t, p, signal); err != nil {
+			t.Fatalf("%s ForceFlush on plaintext HTTP failed: %v", signal, err)
+		}
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(gotPaths) != 2 {
+		t.Fatalf("plaintext HTTP server received %v, want 2 requests", gotPaths)
+	}
+}
+
+func TestOTLPHTTPRejectsMissingCertOnHTTPS(t *testing.T) {
+	t.Setenv("OTEL_EXPORTER_OTLP_CERTIFICATE", filepath.Join(t.TempDir(), "missing.crt"))
+
+	cfg := config.Default()
+	cfg.OTLP.Protocol = "http"
+	cfg.OTLP.Endpoint = "https://collector.example.invalid:4318"
+
+	if _, err := newProviders(t.Context(), cfg); err == nil {
+		t.Fatal("newProviders() succeeded on HTTPS endpoint with missing OTEL_EXPORTER_OTLP_CERTIFICATE")
+	}
+}

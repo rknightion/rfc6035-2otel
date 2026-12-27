@@ -192,6 +192,7 @@ func newProviders(ctx context.Context, cfg config.Config) (*providers, error) {
 	var err error
 	switch cfg.OTLP.Protocol {
 	case "http":
+		plaintextHTTP := isPlaintextHTTP(cfg.OTLP.Endpoint)
 		metricsClient, err := newOTLPHTTPClient(cfg.OTLP.Endpoint, "METRICS")
 		if err != nil {
 			return nil, fmt.Errorf("configure OTLP/HTTP metric client: %w", err)
@@ -199,6 +200,12 @@ func newProviders(ctx context.Context, cfg config.Config) (*providers, error) {
 		metricOpts := []otlpmetrichttp.Option{
 			otlpmetrichttp.WithEndpointURL(otlpHTTPURL(cfg.OTLP.Endpoint, "metrics")),
 			otlpmetrichttp.WithHTTPClient(metricsClient),
+		}
+		if plaintextHTTP {
+			// Clear SDK-level TLS env config on plaintext HTTP so inherited
+			// OTEL_EXPORTER_OTLP*_CERTIFICATE variables remain unused instead of
+			// triggering errInsecureEndpointWithTLS inside otlpmetrichttp.New.
+			metricOpts = append(metricOpts, otlpmetrichttp.WithTLSClientConfig(nil))
 		}
 		if len(cfg.OTLP.Headers) > 0 {
 			metricOpts = append(metricOpts, otlpmetrichttp.WithHeaders(cfg.OTLP.Headers))
@@ -215,6 +222,9 @@ func newProviders(ctx context.Context, cfg config.Config) (*providers, error) {
 		logOpts := []otlploghttp.Option{
 			otlploghttp.WithEndpointURL(otlpHTTPURL(cfg.OTLP.Endpoint, "logs")),
 			otlploghttp.WithHTTPClient(logsClient),
+		}
+		if plaintextHTTP {
+			logOpts = append(logOpts, otlploghttp.WithTLSClientConfig(nil))
 		}
 		if len(cfg.OTLP.Headers) > 0 {
 			logOpts = append(logOpts, otlploghttp.WithHeaders(cfg.OTLP.Headers))
@@ -309,6 +319,11 @@ func (p *providers) Shutdown(ctx context.Context) error {
 
 var errHTTPRedirectNotAllowed = errors.New("HTTP redirects are not allowed")
 
+func isPlaintextHTTP(endpoint string) bool {
+	parsed, err := url.Parse(endpoint)
+	return err == nil && parsed.Scheme == "http"
+}
+
 // newOTLPHTTPClient constructs a non-redirecting HTTP client while preserving
 // the standard OTel environment timeout, TLS certificate, and proxy settings
 // that WithHTTPClient would otherwise bypass.
@@ -335,9 +350,10 @@ func newOTLPHTTPClient(endpoint, signalPrefix string) (*http.Client, error) {
 		ExpectContinueTimeout: 1 * time.Second,
 	}
 
-	if tlsCfg := otlpHTTPTLSFromEnv(signalPrefix); tlsCfg != nil {
-		if insecure {
-			return nil, errors.New("insecure HTTP endpoint cannot use TLS client configuration")
+	if !insecure {
+		tlsCfg, tlsErr := otlpHTTPTLSFromEnv(signalPrefix)
+		if tlsErr != nil {
+			return nil, fmt.Errorf("load OTLP TLS configuration: %w", tlsErr)
 		}
 		transport.TLSClientConfig = tlsCfg
 	}
@@ -368,7 +384,7 @@ func otlpHTTPTimeoutFromEnv(signalPrefix string) time.Duration {
 	return defaultTimeout
 }
 
-func otlpHTTPTLSFromEnv(signalPrefix string) *tls.Config {
+func otlpHTTPTLSFromEnv(signalPrefix string) (*tls.Config, error) {
 	var rootCAs *x509.CertPool
 	var tlsErr error
 	for _, key := range []string{
@@ -395,17 +411,16 @@ func otlpHTTPTLSFromEnv(signalPrefix string) *tls.Config {
 		}
 	}
 	if tlsErr != nil {
-		otel.Handle(fmt.Errorf("load OTLP TLS configuration: %w", tlsErr))
-		return nil
+		return nil, tlsErr
 	}
 	if rootCAs == nil && len(certs) == 0 {
-		return nil
+		return nil, nil
 	}
 	return &tls.Config{
 		RootCAs:      rootCAs,
 		Certificates: certs,
 		MinVersion:   tls.VersionTLS12,
-	}
+	}, nil
 }
 
 func loadCertPool(path string) (*x509.CertPool, error) {
