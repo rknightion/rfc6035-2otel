@@ -6,7 +6,7 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rknightion/rfc6035-2otel/badge)](https://scorecard.dev/viewer/?uri=github.com/rknightion/rfc6035-2otel)
 [![Licence: Apache-2.0](https://img.shields.io/github/license/rknightion/rfc6035-2otel?style=flat)](LICENSE)
 
-`rfc6035-2otel` is a single Go binary that receives [RFC 6035](https://www.rfc-editor.org/rfc/rfc6035) voice-quality reports (`application/vq-rtcpxr`) as SIP `PUBLISH` requests over UDP and exports OpenTelemetry metrics and logs over OTLP. It parses both the standard RFC 6035 dialect and the measured Poly pre-standard dialect, deduplicates UDP retransmissions, and keeps metric cardinality bounded while retaining full per-call report detail in logs.
+`rfc6035-2otel` is a single Go binary that receives [RFC 6035](https://www.rfc-editor.org/rfc/rfc6035) voice-quality reports (`application/vq-rtcpxr`) as SIP `PUBLISH` requests over UDP and exports OpenTelemetry metrics and logs over OTLP. It reports mean opinion score (MOS), packet loss, delay and jitter from the fields sent by each endpoint. It parses both the standard RFC 6035 dialect and the measured Poly pre-standard dialect, deduplicates UDP retransmissions, and keeps metric cardinality bounded while retaining full per-call report detail in logs.
 
 The collector replies to valid reports with SIP `200 OK` (including `SIP-ETag`) and rejects unsupported methods, content types, and event packages with the applicable SIP response (`405`, `415`, or `489`). It is intentionally UDP-only and OTLP-only: it does not accept SIP over TCP or TLS, expose a Prometheus scrape endpoint, emit traces, act as a SIP registrar, or capture binary RFC 3611 RTCP-XR media packets.
 
@@ -25,7 +25,7 @@ flowchart LR
 
 ### Container
 
-Copy [config.example.yaml](config.example.yaml), set `otlp.endpoint` and your `senders` allowlist, and run the distroless non-root image from GHCR:
+Copy [config.example.yaml](config.example.yaml), set `otlp.endpoint` and give known sources stable names in `senders`. Run the distroless non-root image from GHCR on a trusted network.
 
 ```sh
 cp config.example.yaml config.yaml
@@ -57,7 +57,10 @@ just build
 ./bin/rfc6035-2otel -config config.yaml
 ```
 
-The default listener is UDP `0.0.0.0:5060`; do not expose it to untrusted networks. Configure `senders` with stable names for expected source addresses - every unmatched source collapses to the single `unknown` metric value. Use `-healthcheck <host>:5060` to run a SIP `OPTIONS` liveness probe against a running listener.
+The default listener is UDP `0.0.0.0:5060`. Limit access to expected source addresses with
+[network policy or a firewall](docs/security.md#trust-boundaries). The `senders` registry
+assigns telemetry labels, with unmatched sources grouped under `unknown`. Use
+`-healthcheck <host>:5060` to run a SIP `OPTIONS` liveness probe against a running listener.
 
 ## What it provides
 
