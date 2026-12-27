@@ -182,10 +182,10 @@ func Parse(input any) (Report, error) {
 			parseTimestamps(&report, key, value, line.line, local)
 		case "dialogid":
 			report.Fields = append(report.Fields, field)
+		case "sessiondesc", "jitterbuffer", "packetloss", "burstgaploss", "delay", "signal", "qualityest":
+			parseMetricLine(&report, key, value, line.line, local)
 		default:
-			if tokenBoundary.MatchString(value) {
-				parseMetricLine(&report, key, value, line.line, local)
-			} else {
+			if !recordTokens(&report, key, value, line.line, nil) {
 				report.Fields = append(report.Fields, field)
 				report.addUnknown(field)
 			}
@@ -373,21 +373,53 @@ func parseTimestamp(value string) (time.Time, error) {
 	return t.UTC(), nil
 }
 
+func recordTokens(r *Report, group, value string, line int, accept func(token) bool) bool {
+	tokens := parseTokens(value)
+	if len(tokens) == 0 {
+		return false
+	}
+	for _, tok := range tokens {
+		field := Field{Key: group + "." + tok.name, Value: tok.value, Line: line}
+		r.Fields = append(r.Fields, field)
+		if accept == nil || !accept(tok) {
+			r.addUnknown(field)
+		}
+	}
+	return true
+}
+
 func parseMetricLine(r *Report, group, value string, line int, local bool) {
 	metrics := &r.RemoteMetrics
 	if local {
 		metrics = &r.LocalMetrics
 	}
-	for _, token := range parseTokens(value) {
-		field := Field{Key: group + "." + token.name, Value: token.value, Line: line}
+	if !recordTokens(r, group, value, line, func(tok token) bool {
+		return setMetric(metrics, group, tok.name, tok.value)
+	}) {
+		field := Field{Key: group, Value: value, Line: line}
 		r.Fields = append(r.Fields, field)
-		if !setMetric(metrics, token.name, token.value) {
-			r.addUnknown(field)
-		}
+		r.addUnknown(field)
 	}
 }
-func setMetric(m *Metrics, name, value string) bool {
+
+func setMetric(m *Metrics, group, name, value string) bool {
+	group = normal(group)
 	name = normal(name)
+	switch group {
+	case "sessiondesc":
+		return setSessionDescMetric(m, name, value)
+	case "packetloss", "delay", "signal", "qualityest":
+		n, ok := finiteNonNegative(value)
+		if !ok {
+			return false
+		}
+		return setNumericMetric(m, group, name, n)
+	default:
+		return false
+	}
+}
+
+func setSessionDescMetric(m *Metrics, name, value string) bool {
 	switch name {
 	case "pd":
 		m.Codec = &value
@@ -401,63 +433,97 @@ func setMetric(m *Metrics, name, value string) bool {
 		v := uint8(n)
 		m.PayloadType = &v
 		return true
-	}
-	n, err := strconv.ParseFloat(value, 64)
-	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || n < 0 {
-		return false
-	}
-	switch name {
 	case "pps":
+		n, ok := finiteNonNegative(value)
+		if !ok {
+			return false
+		}
 		m.PacketsPerSecond = &n
-	case "moslq":
-		if n > 5 {
-			return n == 12.7 || n == 127
-		}
-		m.MOSLQ = &n
-	case "moscq":
-		if n > 5 {
-			return n == 12.7 || n == 127
-		}
-		m.MOSCQ = &n
-	case "rlq":
-		if n > 120 {
-			return n == 127
-		}
-		m.RLQ = &n
-	case "rcq":
-		if n > 120 {
-			return n == 127
-		}
-		m.RCQ = &n
-	case "nlr":
-		if n > 100 {
-			return false
-		}
-		m.PacketLoss = &n
-	case "jdr":
-		if n > 100 {
-			return false
-		}
-		m.DiscardRate = &n
-	case "rtd":
-		m.RoundTripDelay = &n
-	case "sowd":
-		m.OneWayDelay = &n
-	case "iaj":
-		m.IAJ = &n
-	case "maj":
-		m.MAJ = &n
-	case "rerl":
-		if n != 127 {
-			if n > 126 {
-				return false
-			}
-			m.RERL = &n
-		}
+		return true
 	default:
 		return false
 	}
-	return true
+}
+
+func finiteNonNegative(value string) (float64, bool) {
+	n, err := strconv.ParseFloat(value, 64)
+	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || n < 0 {
+		return 0, false
+	}
+	return n, true
+}
+
+func setNumericMetric(m *Metrics, group, name string, n float64) bool {
+	switch group {
+	case "packetloss":
+		switch name {
+		case "nlr":
+			if n > 100 {
+				return false
+			}
+			m.PacketLoss = &n
+			return true
+		case "jdr":
+			if n > 100 {
+				return false
+			}
+			m.DiscardRate = &n
+			return true
+		}
+	case "delay":
+		switch name {
+		case "rtd":
+			m.RoundTripDelay = &n
+			return true
+		case "sowd":
+			m.OneWayDelay = &n
+			return true
+		case "iaj":
+			m.IAJ = &n
+			return true
+		case "maj":
+			m.MAJ = &n
+			return true
+		}
+	case "signal":
+		if name == "rerl" {
+			if n != 127 {
+				if n > 126 {
+					return false
+				}
+				m.RERL = &n
+			}
+			return true
+		}
+	case "qualityest":
+		switch name {
+		case "moslq":
+			if n > 5 {
+				return n == 12.7 || n == 127
+			}
+			m.MOSLQ = &n
+			return true
+		case "moscq":
+			if n > 5 {
+				return n == 12.7 || n == 127
+			}
+			m.MOSCQ = &n
+			return true
+		case "rlq":
+			if n > 120 {
+				return n == 127
+			}
+			m.RLQ = &n
+			return true
+		case "rcq":
+			if n > 120 {
+				return n == 127
+			}
+			m.RCQ = &n
+			return true
+		}
+	}
+	return false
 }
 func uintValue(value string, bits int) (uint64, error) {
 	n, err := strconv.ParseUint(value, 10, bits)

@@ -276,6 +276,106 @@ func TestParseTimestamps(t *testing.T) {
 	}
 }
 
+func TestParseVendorAndOutOfGroupTokensDoNotOverwriteMetrics(t *testing.T) {
+	t.Run("extension field after QualityEst preserves MOSLQ and retains unknown", func(t *testing.T) {
+		body := "VQSessionReport: CallTerm\nCallID: call-ext-1\nLocalMetrics:\n" +
+			"QualityEst: MOSLQ=3.1\n" +
+			"X-Vendor: MOSLQ=4.2 RLQ=99\n"
+		got, err := Parse(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.LocalMetrics.MOSLQ == nil || *got.LocalMetrics.MOSLQ != 3.1 {
+			t.Fatalf("LocalMetrics.MOSLQ = %v, want 3.1", got.LocalMetrics.MOSLQ)
+		}
+		if got.LocalMetrics.RLQ != nil {
+			t.Fatalf("LocalMetrics.RLQ = %v, want nil", got.LocalMetrics.RLQ)
+		}
+		if !hasField(got.Fields, "X-Vendor.MOSLQ", "4.2") {
+			t.Fatalf("Fields lost X-Vendor.MOSLQ: %#v", got.Fields)
+		}
+		if len(got.Unknown["xvendormoslq"]) != 1 || len(got.Unknown["xvendorrlq"]) != 1 {
+			t.Fatalf("Unknown missing extension tokens: %#v", got.Unknown)
+		}
+	})
+
+	t.Run("extension field alone creates no typed metrics", func(t *testing.T) {
+		body := "VQSessionReport: CallTerm\nCallID: call-ext-2\nLocalMetrics:\n" +
+			"X-Vendor: MOSLQ=4.2 MOSCQ=4.0 RLQ=95 RCQ=92 NLR=1.5 JDR=0.5 RTD=25 SOWD=12 IAJ=3 MAJ=4 RERL=14 PT=8 PD=PCMA PPS=50\n"
+		got, err := Parse(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.LocalMetrics != (Metrics{}) || got.RemoteMetrics != (Metrics{}) {
+			t.Fatalf("extension line populated typed metrics: local=%#v remote=%#v", got.LocalMetrics, got.RemoteMetrics)
+		}
+		if len(got.Unknown["xvendormoslq"]) != 1 {
+			t.Fatalf("Unknown missing X-Vendor.MOSLQ: %#v", got.Unknown)
+		}
+	})
+
+	t.Run("non-metric RFC 6035 headers and wrong metric groups do not populate Metrics", func(t *testing.T) {
+		body := "VQSessionReport: CallTerm\nCallID: call-scope\n" +
+			"OrigID: sip:caller@example.test\n" +
+			"LocalAddr: IP=192.0.2.1 PORT=5004 SSRC=7 MOSLQ=4.2\n" +
+			"RemoteAddr: IP=192.0.2.2 PORT=5006 SSRC=8 RLQ=90\n" +
+			"LocalGroup: MOSLQ=4.2\n" +
+			"LocalMAC: MOSLQ=4.2\n" +
+			"CallTerm: MOSLQ=4.2\n" +
+			"LocalMetrics:\n" +
+			"Timestamps: START=2026-08-12T17:20:49Z MOSLQ=4.2\n" +
+			"SessionDesc: PT=8 MOSLQ=4.2\n" +
+			"JitterBuffer: JBA=3 MOSLQ=4.2\n" +
+			"PacketLoss: NLR=1.5 MOSLQ=4.2\n" +
+			"BurstGapLoss: BLD=0.0 MOSLQ=4.2\n" +
+			"Delay: RTD=20 MOSLQ=4.2\n" +
+			"Signal: RERL=12 MOSLQ=4.2\n" +
+			"QualityEst: MOSLQ=3.1 PT=99 PD=Fake PPS=999 NLR=50 JDR=40 RTD=999 SOWD=888 IAJ=777 MAJ=666 RERL=50\n" +
+			"RemoteMetrics:\n" +
+			"X-Vendor: MOSLQ=4.8\n" +
+			"DialogID: call-scope@example.test; MOSLQ=4.2\n"
+		got, err := Parse(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := got.LocalMetrics
+		if m.MOSLQ == nil || *m.MOSLQ != 3.1 {
+			t.Fatalf("LocalMetrics.MOSLQ = %v, want 3.1", m.MOSLQ)
+		}
+		if m.RLQ != nil {
+			t.Fatalf("LocalMetrics.RLQ = %v, want nil", m.RLQ)
+		}
+		if m.PayloadType == nil || *m.PayloadType != 8 {
+			t.Fatalf("LocalMetrics.PayloadType = %v, want 8", m.PayloadType)
+		}
+		if m.Codec != nil || m.PacketsPerSecond != nil {
+			t.Fatalf("QualityEst populated SessionDesc fields: codec=%v pps=%v", m.Codec, m.PacketsPerSecond)
+		}
+		if m.PacketLoss == nil || *m.PacketLoss != 1.5 || m.DiscardRate != nil {
+			t.Fatalf("PacketLoss/DiscardRate = (%v, %v), want (1.5, nil)", m.PacketLoss, m.DiscardRate)
+		}
+		if m.RoundTripDelay == nil || *m.RoundTripDelay != 20 || m.OneWayDelay != nil || m.IAJ != nil || m.MAJ != nil {
+			t.Fatalf("Delay fields = rtd:%v sowd:%v iaj:%v maj:%v", m.RoundTripDelay, m.OneWayDelay, m.IAJ, m.MAJ)
+		}
+		if m.RERL == nil || *m.RERL != 12 {
+			t.Fatalf("LocalMetrics.RERL = %v, want 12", m.RERL)
+		}
+		if got.RemoteMetrics != (Metrics{}) {
+			t.Fatalf("RemoteMetrics = %#v, want zero", got.RemoteMetrics)
+		}
+		for _, unknownKey := range []string{
+			"sessiondescmoslq", "jitterbuffermoslq", "packetlossmoslq",
+			"burstgaplossmoslq", "delaymoslq", "signalmoslq",
+			"qualityestpt", "qualityestpd", "qualityestnlr", "qualityestrtd", "qualityestrerl",
+			"xvendormoslq",
+		} {
+			if len(got.Unknown[unknownKey]) != 1 {
+				t.Errorf("Unknown[%q] len = %d, want 1", unknownKey, len(got.Unknown[unknownKey]))
+			}
+		}
+	})
+}
+
 func hasField(fields []Field, key, value string) bool {
 	for _, field := range fields {
 		if field.Key == key && field.Value == value {
