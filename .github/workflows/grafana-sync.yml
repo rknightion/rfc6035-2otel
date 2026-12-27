@@ -49,12 +49,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: rknightion/.github/.github/actions/setup-uv@2a7445a6d28b0e02e7cc315ec42d1e670746f35e # v1.68.0
+      - uses: rknightion/.github/.github/actions/setup-uv@3d77032df47706a708540206e0ed9b9fabe2661a # v1.68.1
       - run: uv sync --locked
 
       - name: Mint a scoped GitSync token
         id: bao
-        uses: rknightion/.github/.github/actions/broker-token@2a7445a6d28b0e02e7cc315ec42d1e670746f35e # v1.68.0
+        uses: rknightion/.github/.github/actions/broker-token@3d77032df47706a708540206e0ed9b9fabe2661a # v1.68.1
         with:
           permission-set: gitsync
           role: gitsync-rfc6035-2otel
@@ -118,7 +118,7 @@ jobs:
 
       # A token of this repository's own service account, for this job only.
       - name: Lease a Grafana token
-        uses: rknightion/.github/.github/actions/bao-grafana@2a7445a6d28b0e02e7cc315ec42d1e670746f35e # v1.68.0
+        uses: rknightion/.github/.github/actions/bao-grafana@3d77032df47706a708540206e0ed9b9fabe2661a # v1.68.1
         with:
           role: grafana-rfc6035-2otel
           grafana-role: ci-rfc6035-2otel
@@ -215,7 +215,7 @@ jobs:
 
       - name: Revoke the Grafana token
         if: always()
-        uses: rknightion/.github/.github/actions/bao-revoke@2a7445a6d28b0e02e7cc315ec42d1e670746f35e # v1.68.0
+        uses: rknightion/.github/.github/actions/bao-revoke@3d77032df47706a708540206e0ed9b9fabe2661a # v1.68.1
         with:
           token-file: ${{ runner.temp }}/bao-grafana-token
 
@@ -236,7 +236,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: rknightion/.github/.github/actions/setup-uv@2a7445a6d28b0e02e7cc315ec42d1e670746f35e # v1.68.0
+      - uses: rknightion/.github/.github/actions/setup-uv@3d77032df47706a708540206e0ed9b9fabe2661a # v1.68.1
       - run: uv sync --locked
 
       - name: Install gcx
@@ -252,7 +252,7 @@ jobs:
 
       # A token of this repository's own service account, for this job only.
       - name: Lease a Grafana token
-        uses: rknightion/.github/.github/actions/bao-grafana@2a7445a6d28b0e02e7cc315ec42d1e670746f35e # v1.68.0
+        uses: rknightion/.github/.github/actions/bao-grafana@3d77032df47706a708540206e0ed9b9fabe2661a # v1.68.1
         with:
           role: grafana-rfc6035-2otel
           grafana-role: ci-rfc6035-2otel
@@ -402,6 +402,6 @@ jobs:
 
       - name: Revoke the Grafana token
         if: always()
-        uses: rknightion/.github/.github/actions/bao-revoke@2a7445a6d28b0e02e7cc315ec42d1e670746f35e # v1.68.0
+        uses: rknightion/.github/.github/actions/bao-revoke@3d77032df47706a708540206e0ed9b9fabe2661a # v1.68.1
         with:
           token-file: ${{ runner.temp }}/bao-grafana-token
