@@ -306,6 +306,49 @@ func TestListenerCompactHeaderParity(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("compact content-type and event", func(t *testing.T) {
+		allCompact := []byte("PUBLISH sip:x SIP/2.0\r\n" +
+			"v: SIP/2.0/UDP PHONE-A\r\n" +
+			"f: <sip:a>;tag=from\r\n" +
+			"t: <sip:b>;tag=to\r\n" +
+			"i: compact-publish\r\n" +
+			"CSeq: 1 PUBLISH\r\n" +
+			"c: application/vq-rtcpxr\r\n ;charset=utf-8\r\n" +
+			"O: vq-rtcpxr\r\n" +
+			"m: <sip:phone@example.test>\r\n" +
+			"l: 4\r\n\r\nbody")
+		reply := assertUDPResponse(t, client, allCompact, "SIP/2.0 200 OK\r\n")
+		select {
+		case p := <-published:
+			if p.CallID != "compact-publish" || p.CSeq != "1 PUBLISH" {
+				t.Errorf("handler received Call-ID/CSeq %q/%q, want compact-publish/1 PUBLISH", p.CallID, p.CSeq)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("handler did not receive compact PUBLISH")
+		}
+		longRetry := []byte("PUBLISH sip:x SIP/2.0\r\n" +
+			"Via: SIP/2.0/UDP PHONE-A\r\n" +
+			"From: <sip:a>;tag=from\r\n" +
+			"To: <sip:b>;tag=to\r\n" +
+			"Call-ID: compact-publish\r\n" +
+			"CSeq: 1 PUBLISH\r\n" +
+			"Content-Type: application/vq-rtcpxr\r\n" +
+			"Event: vq-rtcpxr\r\n\r\nbody")
+		if retry := assertUDPResponse(t, client, longRetry, "SIP/2.0 200 OK\r\n"); retry != reply {
+			t.Errorf("retransmission with long Content-Type/Event did not reuse cached reply")
+		}
+
+		badType := []byte("PUBLISH sip:x SIP/2.0\r\n" +
+			"v: SIP/2.0/UDP PHONE-A\r\nf: <sip:a>;tag=from\r\nt: <sip:b>\r\ni: bad-c\r\nCSeq: 1 PUBLISH\r\n" +
+			"c: text/plain\r\no: vq-rtcpxr\r\n\r\n")
+		assertUDPResponse(t, client, badType, "SIP/2.0 415 ")
+
+		badEvent := []byte("PUBLISH sip:x SIP/2.0\r\n" +
+			"v: SIP/2.0/UDP PHONE-A\r\nf: <sip:a>;tag=from\r\nt: <sip:b>\r\ni: bad-o\r\nCSeq: 1 PUBLISH\r\n" +
+			"c: application/vq-rtcpxr\r\no: presence\r\n\r\n")
+		assertUDPResponse(t, client, badEvent, "SIP/2.0 489 ")
+	})
 }
 
 func assertUDPResponse(t *testing.T, client *net.UDPConn, request []byte, want string) string {
