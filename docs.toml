@@ -25,6 +25,7 @@ Reference = [
 [[site.nav]]
 Operations = [
   { Security = "security.md" },
+  { Verification = "verification.md" },
   { Troubleshooting = "troubleshooting.md" },
   { Compatibility = "compatibility.md" },
 ]
