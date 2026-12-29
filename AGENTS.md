@@ -45,9 +45,17 @@ For metric names, attribute names and new configuration keys follow `.github/tel
 
 ## Task interface
 
-`just check` is the gate: `fmt-check`, `lint`, `vet`, `test`, `tidy-check`, `gen-check`, `build`,
-`vuln`, `fuzz`. It is CI's `build-test` job verbatim. `just ci` is the sanctioned superset, adding `snapshot` (cross-compilation) and
-`image` (a Docker daemon); CI runs those two in separate parallel jobs.
+`just check` is the local gate: `fmt-check`, `lint`, `typecheck`, `vet`, `test`, `tidy-check`,
+`gen-check`, `build`, `vuln` and `fuzz`. The `lint` recipe also runs `deadcode` and `lint-python`.
+
+[CI](.github/workflows/ci.yml) splits the gate across jobs. `build-test` runs `fmt-check`,
+`deadcode`, `lint-python`, `typecheck`, `tidy-check`, `gen-check` and `test`. The Go race tests
+compile all packages, so that job does not run `just build`. The `lint` job handles Go lint and
+vet. The `govulncheck` and `fuzz` jobs run `just vuln` and `just fuzz`, respectively.
+
+`just ci` adds `snapshot` (cross-compilation) and `image` (requires Docker) to `just check`.
+CI runs those in separate jobs. Outside `just ci`, CI runs `just semconv-check`, and the
+[Helm workflow](.github/workflows/helm.yml) runs `just helm-lint` and `just helm-docs-check`.
 
 Run `just` with stdin from `/dev/null`. No recipe is marked `[confirm]`.
 
