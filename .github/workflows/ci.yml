@@ -20,10 +20,14 @@ jobs:
   # (build-test, fuzz, goreleaser-snapshot, docker-build) skip on a Renovate pull request that only
   # moves hub reusable workflow pins, a release-please pull request and a vend-sync pull request;
   # lint, govulncheck, privacy-sweep, zizmor and ci-success always run. On a push it answers
-  # app: 'true', so main always runs everything.
+  # app: 'true'. When that push's tree is the one the merged pull request tested (tested_tree
+  # 'true'), build-test, fuzz and docker-build do not run again. goreleaser-snapshot still runs: a
+  # push builds the full matrix, which a pull request does not.
   changes:
     permissions:
       contents: read
+      pull-requests: read # with tested-check: the pull request this push merged
+      checks: read # with tested-check: that pull request's check runs
     uses: rknightion/.github/.github/workflows/changes.yml@5219cef42be4ef05913f17b3a601b6abf7e1f003 # v1.69.13
     with:
       version-files: |
@@ -40,11 +44,14 @@ jobs:
         .github/privacy/identifier-patterns.txt
         .grafana/Dockerfile
         .vended.json
+      tested-check: |
+        ci-success
+        build / vet / test
 
   build-test:
     name: build / vet / test
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.app == 'true' && needs.changes.outputs.tested_tree != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -108,7 +115,7 @@ jobs:
   fuzz:
     name: parser fuzz smoke
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.app == 'true' && needs.changes.outputs.tested_tree != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -163,7 +170,7 @@ jobs:
   docker-build:
     name: docker image build
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.app == 'true' && needs.changes.outputs.tested_tree != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -247,14 +254,28 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           APP: ${{ needs.changes.outputs.app }}
-          SUITES: ${{ needs.build-test.result }} ${{ needs.fuzz.result }} ${{ needs.goreleaser-snapshot.result }} ${{ needs.docker-build.result }}
+          TESTED: ${{ needs.changes.outputs.tested_tree }}
+          GORELEASER: ${{ needs.goreleaser-snapshot.result }}
+          SUITES: ${{ needs.build-test.result }} ${{ needs.fuzz.result }} ${{ needs.docker-build.result }}
         run: |
           if [[ "$CHANGES" != success || ( "$APP" != true && "$APP" != false ) ]]; then
             echo "::error::changes gave no verdict (result $CHANGES, app '$APP')"
             exit 1
           fi
+          if [[ "$TESTED" != true && "$TESTED" != false ]]; then
+            echo "::error::changes gave no tested_tree verdict ('$TESTED')"
+            exit 1
+          fi
+          if [[ "$APP" == true && "$GORELEASER" != success ]]; then
+            echo "::error::goreleaser-snapshot had to run, and ended $GORELEASER"
+            exit 1
+          fi
+          must_run="$APP"
+          if [[ "$GITHUB_EVENT_NAME" == push && "$TESTED" == true ]]; then
+            must_run=false
+          fi
           for result in $SUITES; do
-            if [[ "$APP" == true && "$result" != success ]]; then
+            if [[ "$must_run" == true && "$result" != success ]]; then
               echo "::error::the application suites had to run, and one ended $result"
               exit 1
             fi
