@@ -1,10 +1,10 @@
 # Automatic release candidates. On every push to main that passes CI, cut
 # vX.Y.Z-rc.N against the version release-please is already staging in its open
-# release PR, then publish the image, chart and binaries for it.
+# release PR. Publish the draft prerelease only after the image, chart and
+# binaries succeed.
 #
-# The stable release path (release-please.yml) is untouched: it still opens and
-# maintains the release PR, and a stable release still requires an explicit
-# merge. The RC path never writes to the changelog or the release PR.
+# A stable release still requires an explicit merge of the release PR.
+# The RC path never writes to the changelog or the release PR.
 name: auto-rc
 
 # Fires off CI's completion rather than the push itself. The old `push:` trigger
@@ -47,6 +47,7 @@ jobs:
       checks: read         # poll ci-success for this commit
     uses: rknightion/.github/.github/workflows/auto-rc.yml@5219cef42be4ef05913f17b3a601b6abf7e1f003 # v1.69.13
     with:
+      draft: true
       # Under workflow_run, github.sha is the DEFAULT BRANCH HEAD, not the
       # commit CI ran on — it races ahead on rapid pushes. head_sha is the
       # commit the triggering run actually tested.
@@ -82,6 +83,20 @@ jobs:
     uses: rknightion/.github/.github/workflows/binaries.yml@5219cef42be4ef05913f17b3a601b6abf7e1f003 # v1.69.13
     with:
       release-tag: ${{ needs.rc.outputs.tag }}
+      require-draft: true
       install-cosign: true
       goreleaser-args: "release --clean --skip=docker"
       pre-cmd: "go install github.com/anchore/syft/cmd/syft@v1.42.3"
+
+  finalise:
+    needs: [rc, publish, binaries]
+    if: success() && needs.rc.outputs.tag != ''
+    permissions:
+      contents: write # publish the completed draft
+    uses: rknightion/.github/.github/workflows/finalise-release.yml@5219cef42be4ef05913f17b3a601b6abf7e1f003 # v1.69.13
+    with:
+      release-tag: ${{ needs.rc.outputs.tag }}
+      publisher-results: ${{ needs.publish.result }},${{ needs.binaries.result }}
+      registry-paths: |
+        ghcr.io/${{ github.repository }}
+        ghcr.io/${{ github.repository_owner }}/charts/rfc6035-2otel
