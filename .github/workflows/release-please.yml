@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release-please:
-    name: prepare or publish release
+    name: prepare or draft release
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -78,6 +78,19 @@ jobs:
     uses: rknightion/.github/.github/workflows/binaries.yml@5219cef42be4ef05913f17b3a601b6abf7e1f003 # v1.69.13
     with:
       release-tag: ${{ needs.release-please.outputs.tag_name }}
+      require-draft: true
       install-cosign: true
       goreleaser-args: "release --clean --skip=docker"
       pre-cmd: "go install github.com/anchore/syft/cmd/syft@v1.42.3"
+  finalise:
+    needs: [release-please, publish, binaries]
+    if: success() && needs.release-please.outputs.release_created == 'true' && needs.release-please.outputs.tag_name != ''
+    permissions:
+      contents: write # publish the completed draft
+    uses: rknightion/.github/.github/workflows/finalise-release.yml@5219cef42be4ef05913f17b3a601b6abf7e1f003 # v1.69.13
+    with:
+      release-tag: ${{ needs.release-please.outputs.tag_name }}
+      publisher-results: ${{ needs.publish.result }},${{ needs.binaries.result }}
+      registry-paths: |
+        ghcr.io/${{ github.repository }}
+        ghcr.io/${{ github.repository_owner }}/charts/rfc6035-2otel

@@ -51,6 +51,7 @@ jobs:
     with:
       trivy-ignore-unfixed: true
       release-tag: ${{ inputs.release_tag }}
+      require-draft: ${{ inputs.release_tag != '' }}
       dockerfile: Dockerfile
       helm-chart-path: charts/rfc6035-2otel
       build-args: |
