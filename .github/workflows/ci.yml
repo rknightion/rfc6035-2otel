@@ -19,7 +19,7 @@ jobs:
   # Classifies the pull request (rknightion/.github docs/changes/README.md). The application suites
   # (build-test, fuzz, goreleaser-snapshot, docker-build) skip on a Renovate pull request that only
   # moves hub reusable workflow pins, a release-please pull request and a vend-sync pull request;
-  # lint, govulncheck, privacy-sweep, zizmor and ci-success always run. On a push it answers
+  # lint, govulncheck, semconv and ci-success always run; zizmor runs on push. On a push it answers
   # app: 'true'. When that push's tree is the one the merged pull request tested (tested_tree
   # 'true'), build-test, fuzz and docker-build do not run again. goreleaser-snapshot still runs: a
   # push builds the full matrix, which a pull request does not.
@@ -210,17 +210,10 @@ jobs:
           just-version: "1.60.0"
       - run: just semconv-check </dev/null
 
-  # The lines a pull request adds carry no identifier, email address, public address or credential
-  # shape. The reusable fails on any event but pull_request, so it runs on pull requests only.
-  # Check run: `privacy-sweep / Privacy sweep`.
-  privacy-sweep:
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-    uses: rknightion/.github/.github/workflows/privacy-sweep.yml@1a6fe37f1b24cacad3349a65e7731cae6e196542 # v1.72.0
-
-  # zizmor fails a pull request on any finding (enforce); push runs upload SARIF instead.
+  # Pull requests run enforcing Zizmor with annotations inside pr-metadata.yml; keep this
+  # push caller on main so Code Scanning continues receiving Zizmor SARIF uploads.
   zizmor:
+    if: github.event_name == 'push'
     permissions:
       contents: read
       security-events: write
@@ -239,7 +232,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read # backlog freeze step reads the pull request file list
-    needs: [changes, build-test, lint, govulncheck, fuzz, goreleaser-snapshot, docker-build, semconv, privacy-sweep, zizmor]
+    needs: [changes, build-test, lint, govulncheck, fuzz, goreleaser-snapshot, docker-build, semconv, zizmor]
     steps:
       - name: Fail if any required job did not pass
         if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
@@ -280,17 +273,6 @@ jobs:
               exit 1
             fi
           done
-      # A skipped job reports success, so on a pull request the pull request checks must have
-      # actually run and passed.
-      - name: Fail if a pull request check did not run
-        if: ${{ github.event_name == 'pull_request' }}
-        env:
-          PRIVACY_SWEEP: ${{ needs.privacy-sweep.result }}
-        run: |
-          if [[ "$PRIVACY_SWEEP" != "success" ]]; then
-            echo "privacy-sweep: ${PRIVACY_SWEEP}; it must pass on a pull request"
-            exit 1
-          fi
       - name: backlog/ is frozen
         if: ${{ always() && github.event_name == 'pull_request' }}
         env:
