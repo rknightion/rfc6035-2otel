@@ -583,6 +583,13 @@ func (s *exportOutcomeSink) Record(ctx context.Context, signal, protocol string,
 		}
 		return
 	}
+	// The exporters' PartialSuccess reports error.type "rejected", and error.type
+	// is found anywhere in the chain. A batch that also failed for another
+	// reason was not merely rejected, so name it by its outer type instead.
+	var typed interface{ ErrorType() string }
+	if errors.As(err, &typed) && typed.ErrorType() == "rejected" {
+		err = mixedExportError{err: err}
+	}
 	_ = recorder.RecordExport(ctx, signal, protocol, int64(count), err)
 }
 
@@ -593,6 +600,14 @@ type rejectedExportError struct {
 func (e rejectedExportError) Error() string     { return e.err.Error() }
 func (e rejectedExportError) ErrorType() string { return "rejected" }
 func (e rejectedExportError) Unwrap() error     { return e.err }
+
+type mixedExportError struct {
+	err error
+}
+
+func (e mixedExportError) Error() string     { return e.err.Error() }
+func (e mixedExportError) ErrorType() string { return fmt.Sprintf("%T", e.err) }
+func (e mixedExportError) Unwrap() error     { return e.err }
 
 const otlpExporterPkgPrefix = "go.opentelemetry.io/otel/exporters/otlp/"
 
