@@ -239,7 +239,7 @@ func (c Config) ValidateOTLP() error {
 	if !unencrypted || isLoopbackHost(host) {
 		return nil
 	}
-	return validateUnencryptedHeaders(c.OTLP.Headers, os.Getenv)
+	return validateUnencryptedHeaders(c.OTLP.Headers, c.OTLP.Protocol, os.Getenv)
 }
 
 func validateEndpoint(endpoint, protocol string) (host string, unencrypted bool, err error) {
@@ -289,7 +289,7 @@ var activeOTLPSignals = []otlpSignal{
 	{envHeadersKey: "OTEL_EXPORTER_OTLP_LOGS_HEADERS", rejectMalformed: true},
 }
 
-func validateUnencryptedHeaders(headers map[string]string, getenv func(string) string) error {
+func validateUnencryptedHeaders(headers map[string]string, protocol string, getenv func(string) string) error {
 	// Explicit otlp.headers are passed to both metrics and logs exporters via
 	// WithHeaders, which overrides OTEL_EXPORTER_OTLP*_HEADERS in the OTel Go SDK.
 	if len(headers) > 0 {
@@ -307,7 +307,7 @@ func validateUnencryptedHeaders(headers map[string]string, getenv func(string) s
 	}
 
 	for _, sig := range activeOTLPSignals {
-		envKey, keys := effectiveSignalEnvHeaders(sig, getenv)
+		envKey, keys := effectiveSignalEnvHeaders(sig, protocol, getenv)
 		for _, header := range keys {
 			if isCredentialHeader(header) {
 				return fmt.Errorf("%s header %q requires TLS (https:// or TLS-enabled gRPC) for non-loopback endpoint", envKey, header)
@@ -317,14 +317,14 @@ func validateUnencryptedHeaders(headers map[string]string, getenv func(string) s
 	return nil
 }
 
-func effectiveSignalEnvHeaders(sig otlpSignal, getenv func(string) string) (string, []string) {
+func effectiveSignalEnvHeaders(sig otlpSignal, protocol string, getenv func(string) string) (string, []string) {
 	for _, envKey := range []string{sig.envHeadersKey, "OTEL_EXPORTER_OTLP_HEADERS"} {
 		rawVal := getenv(envKey)
 		if sig.rejectMalformed {
 			if rawVal == "" {
 				continue
 			}
-			keys, valid := parseOTelHeaderKeys(rawVal)
+			keys, valid := parseOTelHeaderKeys(rawVal, protocol)
 			if valid {
 				return envKey, keys
 			}
@@ -333,13 +333,13 @@ func effectiveSignalEnvHeaders(sig otlpSignal, getenv func(string) string) (stri
 		if strings.TrimSpace(rawVal) == "" {
 			continue
 		}
-		keys, _ := parseOTelHeaderKeys(rawVal)
+		keys, _ := parseOTelHeaderKeys(rawVal, protocol)
 		return envKey, keys
 	}
 	return "", nil
 }
 
-func parseOTelHeaderKeys(raw string) (keys []string, valid bool) {
+func parseOTelHeaderKeys(raw, protocol string) (keys []string, valid bool) {
 	valid = true
 	seen := make(map[string]struct{})
 	for pair := range strings.SplitSeq(raw, ",") {
@@ -349,7 +349,7 @@ func parseOTelHeaderKeys(raw string) (keys []string, valid bool) {
 			continue
 		}
 		key := strings.TrimSpace(rawKey)
-		if !isOTelHeaderKey(key) {
+		if !isOTelHeaderKey(key, protocol) {
 			valid = false
 			continue
 		}
@@ -366,7 +366,14 @@ func parseOTelHeaderKeys(raw string) (keys []string, valid bool) {
 	return keys, valid
 }
 
-func isOTelHeaderKey(key string) bool {
+// isOTelHeaderKey mirrors the header name check of the exporters for protocol:
+// the HTTP exporters accept any HTTP token, the gRPC exporters only letters,
+// digits, "-", "_" and ".".
+func isOTelHeaderKey(key, protocol string) bool {
+	punctuation := "!#$%&'*+-.^_`|~"
+	if protocol == "grpc" {
+		punctuation = "-_."
+	}
 	if key == "" {
 		return false
 	}
@@ -374,7 +381,7 @@ func isOTelHeaderKey(key string) bool {
 		if r > unicode.MaxASCII {
 			return false
 		}
-		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("!#$%&'*+-.^_`|~", r) {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(punctuation, r) {
 			return false
 		}
 	}
