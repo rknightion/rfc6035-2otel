@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -302,11 +303,12 @@ func TestExportOutcomesNonPartialAndMixedErrorsFailWholeBatch(t *testing.T) {
 		}
 		sink := &exportOutcomeSink{}
 		sink.Set(rec)
-		sink.Record(t.Context(), "metrics", "http", 3, errors.Join(partialErr, errors.New("body close failed")))
+		mixed := errors.Join(partialErr, errors.New("body close failed"))
+		sink.Record(t.Context(), "metrics", "http", 3, fmt.Errorf("upload: %w", mixed))
 
 		rows := collectExportOutcomes(t, reader, "otel.sdk.exporter.metric_data_point.exported")
-		if len(rows) != 1 || rows[0].value != 3 || rows[0].errorType == "" || rows[0].errorType == "rejected" {
-			t.Fatalf("mixed error outcome rows = %+v, want single failed series of 3 with non-rejected error.type", rows)
+		if len(rows) != 1 || rows[0].value != 3 || rows[0].errorType != "*errors.joinError" {
+			t.Fatalf("mixed error outcome rows = %+v, want single failed series of 3 with error.type of the unwrapped join", rows)
 		}
 	})
 }

@@ -196,6 +196,29 @@ func TestLoadRejectsCredentialHeadersOverUnencryptedNonLoopback(t *testing.T) {
 	}
 }
 
+// otlploggrpc accepts only letters, digits, "-", "_" and "." in header names.
+// Any other name makes it discard OTEL_EXPORTER_OTLP_LOGS_HEADERS and send the
+// general headers instead, so the guard must check those.
+func TestValidateOTLPUsesGRPCHeaderNameRule(t *testing.T) {
+	t.Setenv("OTEL_EXPORTER_OTLP_METRICS_HEADERS", "x-tenant=a")
+	t.Setenv("OTEL_EXPORTER_OTLP_LOGS_HEADERS", "x!tenant=a")
+	t.Setenv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=synthetic-secret-value")
+
+	cfg := Default()
+	cfg.OTLP.Endpoint = "http://collector.example.test:4317"
+	cfg.OTLP.Protocol = "grpc"
+	err := cfg.ValidateOTLP()
+	if err == nil || !strings.Contains(err.Error(), `OTEL_EXPORTER_OTLP_HEADERS header "Authorization"`) {
+		t.Fatalf("grpc ValidateOTLP() = %v, want rejection of the fallback Authorization header", err)
+	}
+
+	// otlploghttp accepts the name, so the logs headers stay in effect.
+	cfg.OTLP.Protocol = "http"
+	if err := cfg.ValidateOTLP(); err != nil {
+		t.Fatalf("http ValidateOTLP() = %v, want nil", err)
+	}
+}
+
 func TestLoadAllowsSafeTransportAndNonCredentialHeaders(t *testing.T) {
 	const secret = "synthetic-secret-value"
 

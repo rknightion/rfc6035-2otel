@@ -73,6 +73,11 @@ endpoint host is a loopback address (`localhost`, `*.localhost`, `127.0.0.0/8`, 
 `::1`). Startup fails if a credential header is configured for an unencrypted
 non-loopback endpoint.
 
+With `protocol: grpc`, header names may contain only letters, digits, `-`, `_` and
+`.`. The log exporter discards the whole of `OTEL_EXPORTER_OTLP_LOGS_HEADERS` if it
+holds any other name, and sends `OTEL_EXPORTER_OTLP_HEADERS` instead, so the TLS
+check applies to those headers.
+
 The OTLP/HTTP exporters refuse HTTP redirects rather than following them. Set
 `otlp.endpoint` to the direct collector URL. Standard OpenTelemetry HTTP environment
 settings for TLS certificates (`OTEL_EXPORTER_OTLP_CERTIFICATE`,

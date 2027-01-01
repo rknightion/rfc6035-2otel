@@ -605,9 +605,29 @@ type mixedExportError struct {
 	err error
 }
 
-func (e mixedExportError) Error() string     { return e.err.Error() }
-func (e mixedExportError) ErrorType() string { return fmt.Sprintf("%T", e.err) }
-func (e mixedExportError) Unwrap() error     { return e.err }
+func (e mixedExportError) Error() string { return e.err.Error() }
+func (e mixedExportError) Unwrap() error { return e.err }
+
+// ErrorType names the type the way semconv.ErrorType does for an untyped
+// error, looking past single fmt.Errorf wrappers.
+func (e mixedExportError) ErrorType() string {
+	err := e.err
+	for reflect.TypeOf(err) == fmtWrapErrorType {
+		next := errors.Unwrap(err)
+		if next == nil {
+			break
+		}
+		err = next
+	}
+	t := reflect.TypeOf(err)
+	if t.PkgPath() != "" && t.Name() != "" {
+		return t.PkgPath() + "." + t.Name()
+	}
+	return t.String()
+}
+
+// fmtWrapErrorType is the type fmt.Errorf returns for a single %w.
+var fmtWrapErrorType = reflect.TypeOf(fmt.Errorf("%w", errors.ErrUnsupported))
 
 const otlpExporterPkgPrefix = "go.opentelemetry.io/otel/exporters/otlp/"
 
