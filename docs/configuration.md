@@ -76,7 +76,7 @@ non-loopback endpoint.
 With `protocol: grpc`, header names may contain only letters, digits, `-`, `_` and
 `.`. The log exporter discards the whole of `OTEL_EXPORTER_OTLP_LOGS_HEADERS` if it
 holds any other name, and sends `OTEL_EXPORTER_OTLP_HEADERS` instead, so the TLS
-check applies to those headers.
+check applies to those headers. The metric exporter drops only the invalid entry.
 
 The OTLP/HTTP exporters refuse HTTP redirects rather than following them. Set
 `otlp.endpoint` to the direct collector URL. Standard OpenTelemetry HTTP environment
