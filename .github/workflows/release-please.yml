@@ -31,7 +31,7 @@ jobs:
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - id: bao
-        uses: rknightion/.github/.github/actions/broker-token@2efa67952feb364ad519f84e2d1401387716f273 # v1.72.1
+        uses: rknightion/.github/.github/actions/broker-token@939a8c57bb5737d6399ae072c0830048356a0486 # v1.72.2
         with:
           permission-set: release-please-rfc6035-2otel
           role: release-please-rfc6035-2otel
@@ -75,7 +75,7 @@ jobs:
       id-token: write # obtains keyless signing credentials
       packages: write # supports reusable release tooling package access
       attestations: write # publishes provenance attestations
-    uses: rknightion/.github/.github/workflows/binaries.yml@2efa67952feb364ad519f84e2d1401387716f273 # v1.72.1
+    uses: rknightion/.github/.github/workflows/binaries.yml@939a8c57bb5737d6399ae072c0830048356a0486 # v1.72.2
     with:
       release-tag: ${{ needs.release-please.outputs.tag_name }}
       require-draft: true
@@ -87,7 +87,7 @@ jobs:
     if: success() && needs.release-please.outputs.release_created == 'true' && needs.release-please.outputs.tag_name != ''
     permissions:
       contents: write # publish the completed draft
-    uses: rknightion/.github/.github/workflows/finalise-release.yml@2efa67952feb364ad519f84e2d1401387716f273 # v1.72.1
+    uses: rknightion/.github/.github/workflows/finalise-release.yml@939a8c57bb5737d6399ae072c0830048356a0486 # v1.72.2
     with:
       release-tag: ${{ needs.release-please.outputs.tag_name }}
       publisher-results: ${{ needs.publish.result }},${{ needs.binaries.result }}
