@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/rknightion/rfc6035-2otel/compare/v0.5.1...v0.5.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* **deps:** update OpenTelemetry Go to v1.48.0 and v0.24.0 and close a gRPC log header fallback ([#488](https://github.com/rknightion/rfc6035-2otel/issues/488)) ([df87d16](https://github.com/rknightion/rfc6035-2otel/commit/df87d16f65819eaa9ce23914251f86eed6198713))
+
 ## [0.5.1](https://github.com/rknightion/rfc6035-2otel/compare/v0.5.0...v0.5.1) (2026-12-27)
 
 
